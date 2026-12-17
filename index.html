@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com; frame-src https://*.firebaseapp.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Earnova</title>
 <meta name="claude:search" content="Earnova: বাংলায় মাইক্রো-টাস্ক অ্যাপের ডেমো। ইউজার ছোটো কাজ বেছে উত্তর জমা দেয়, অ্যাডমিন যাচাই করে, ওয়ালেটে টাকা যোগ হয়। আসল টাকার লেনদেন নেই।">
 <style>
@@ -34,6 +36,10 @@ button:disabled{opacity:.4}
 <input id="em" type="email" placeholder="ইমেইল">
 <input id="pw" type="password" placeholder="পাসওয়ার্ড (অন্তত ৬ অক্ষর)">
 <button id="in">লগইন</button> <button id="up">নতুন অ্যাকাউন্ট</button> <button id="fp">পাসওয়ার্ড ভুলে গেছি</button>
+</div>
+<div id="vf" class="item" hidden>
+<p>আপনার ইমেইলে যাচাইয়ের লিংক পাঠানো হয়েছে। লিংকে চাপ দিন (স্প্যাম ফোল্ডারও দেখুন), তারপর নিচের বাটনে চাপুন।</p>
+<button id="vfok">যাচাই করেছি</button> <button id="vfre">আবার লিংক পাঠান</button> <button id="vfout">লগআউট</button>
 </div>
 <div id="app" hidden>
 <button id="out">লগআউট</button>
@@ -133,12 +139,17 @@ function draw(){
       const info=el('small','ব্যালেন্স যাচাই হচ্ছে…',c);el('br','',c);
       const pay=el('button','টাকা পাঠিয়েছি',c);pay.disabled=true;
       const set=status=>db.collection('wds').doc(w.id).update({status}).catch(dbFail);
-      pay.onclick=()=>set('paid');el('button','বাতিল',c).onclick=()=>set('rejected');
-      Promise.all(['subs','wds'].map(n=>db.collection(n).where('uid','==',w.uid).get())).then(([a,b])=>{
-        const earned=a.docs.map(d=>d.data()).filter(x=>x.status==='approved').reduce((t,x)=>t+(x.pay||0),0);
-        const paid=b.docs.map(d=>d.data()).filter(x=>x.status==='paid').reduce((t,x)=>t+x.amount,0);
-        info.textContent='মোট আয় ৳'+bn(earned)+', আগে পাঠানো ৳'+bn(paid);
-        if(w.amount<=earned-paid)pay.disabled=false;else info.textContent+=' (ব্যালেন্স কম, টাকা পাঠাবেন না)';
+      const calc=()=>Promise.all(['subs','wds'].map(n=>db.collection(n).where('uid','==',w.uid).get())).then(([a,b])=>({
+        earned:a.docs.map(d=>d.data()).filter(x=>x.status==='approved').reduce((t,x)=>t+(x.pay||0),0),
+        paid:b.docs.map(d=>d.data()).filter(x=>x.status==='paid').reduce((t,x)=>t+x.amount,0)}));
+      pay.onclick=async()=>{
+        if(!pay.dataset.sure){pay.dataset.sure=1;pay.textContent='নিশ্চিত? আবার চাপুন';return}
+        try{const r=await calc();if(w.amount>r.earned-r.paid)return say('ব্যালেন্স কম, বাতিল করুন');await set('paid')}catch(e){dbFail(e)}
+      };
+      el('button','বাতিল',c).onclick=()=>set('rejected');
+      calc().then(r=>{
+        info.textContent='মোট আয় ৳'+bn(r.earned)+', আগে পাঠানো ৳'+bn(r.paid);
+        if(w.amount<=r.earned-r.paid)pay.disabled=false;else info.textContent+=' (ব্যালেন্স কম, টাকা পাঠাবেন না)';
       }).catch(dbFail);
     });
     el('h3','যাচাই করুন',v);
@@ -154,15 +165,27 @@ firebase.initializeApp({apiKey:"AIzaSyB1AmsSD8SBC4WETK89cDzeDg8zPaHlXNM",authDom
 const auth=firebase.auth();
 const fail=e=>say('হয়নি। ইমেইল, পাসওয়ার্ড ও ইন্টারনেট দেখে আবার চেষ্টা করুন। ('+e.code+')');
 $('in').onclick=()=>auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value).catch(fail);
-$('up').onclick=()=>auth.createUserWithEmailAndPassword($('em').value.trim(),$('pw').value).catch(fail);
+$('up').onclick=()=>{
+  const pw=$('pw').value;
+  if(pw.length<8)return say('পাসওয়ার্ড অন্তত ৮ অক্ষরের দিন');
+  auth.createUserWithEmailAndPassword($('em').value.trim(),pw).then(c=>c.user.sendEmailVerification()).catch(fail);
+};
+$('vfok').onclick=()=>{const u=auth.currentUser;if(!u)return;
+  u.reload().then(()=>u.getIdToken(true)).then(()=>{if(u.emailVerified)location.reload();else say('এখনো যাচাই হয়নি। ইমেইলের লিংকে চাপ দিন।')}).catch(fail)};
+$('vfre').onclick=()=>{const u=auth.currentUser;if(u)u.sendEmailVerification().then(()=>say('আবার লিংক পাঠানো হয়েছে')).catch(fail)};
+$('vfout').onclick=()=>auth.signOut();
+let idle;
+const bump=()=>{clearTimeout(idle);if(auth.currentUser)idle=setTimeout(()=>auth.signOut(),30*60*1000)};
+['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
 $('fp').onclick=()=>auth.sendPasswordResetEmail($('em').value.trim()).then(()=>say('অ্যাকাউন্ট থাকলে ইমেইলে লিংক যাবে')).catch(fail);
 $('out').onclick=()=>auth.signOut();
 const db=firebase.firestore();
 const rows=q=>q.docs.map(d=>({id:d.id,...d.data()})).filter(x=>typeof x.title==='string');
 auth.onAuthStateChanged(u=>{
   stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];dels=[];pending=[];tab='কাজ';openTask=null;
-  $('auth').hidden=!!u;$('app').hidden=!u;say('');$('pw').value='';
-  if(!u)return;
+  $('auth').hidden=!!u;$('vf').hidden=!(u&&!u.emailVerified);$('app').hidden=!(u&&u.emailVerified);say('');$('pw').value='';
+  bump();
+  if(!u||!u.emailVerified)return;
   draw();
   stops.push(db.collection('wds').where('uid','==',u.uid).onSnapshot(q=>{wds=q.docs.map(d=>d.data());draw()},dbFail));
   stops.push(db.collection('tasks').onSnapshot(q=>{tasks=rows(q);draw()},dbFail));
