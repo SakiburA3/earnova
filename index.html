@@ -101,7 +101,7 @@ function draw(){
     mine.forEach(x=>{const c=card(x.title);el('small','উত্তর: '+x.answer,c);el('div',{approved:'অনুমোদিত',rejected:'বাতিল',pending:'যাচাই চলছে'}[x.status],c)});
   }
   if(tab==='উত্তোলন'){
-    const f=card('সর্বনিম্ন উত্তোলন ৳৫০');
+    const f=card('সর্বনিম্ন উত্তোলন ৳৫০');el('small','অনুরোধের পর সাধারণত ৭২ ঘণ্টার মধ্যে টাকা পাঠানো হয়।',f);
     const m=el('select','',f);m.id='method';['বিকাশ','নগদ'].forEach(n=>el('option',n,m));
     const num=el('input','',f);num.placeholder='মোবাইল নম্বর (১১ সংখ্যা)';num.inputMode='numeric';
     const am=el('input','',f);am.placeholder='টাকার পরিমাণ';am.type='number';
@@ -119,7 +119,7 @@ function draw(){
     wds.forEach(w=>card('৳'+bn(w.amount)+' · '+w.method+' · '+{pending:'অপেক্ষমাণ',paid:'পাঠানো হয়েছে',rejected:'বাতিল'}[w.status]));
   }
   if(tab==='প্রোফাইল'){
-    const c=card(me.email);el('p','অনুমোদিত কাজ: '+bn(ok.length),c);el('p','মোট আয়: ৳'+bn(total),c);el('small','আপনার UID: '+me.uid,c);
+    const c=card(me.email);el('p','অনুমোদিত কাজ: '+bn(ok.length),c);el('p','মোট আয়: ৳'+bn(total),c);el('small','আপনার UID: '+me.uid,c);el('br','',c);const sup=el('a','সহায়তা: sakiburrahman160@gmail.com',c);sup.href='mailto:sakiburrahman160@gmail.com';sup.style.color='var(--main)';
     
   }
   if(tab==='প্রোফাইল')el('button','অ্যাকাউন্ট মোছার অনুরোধ',v).onclick=e=>{
