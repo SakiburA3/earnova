@@ -41,13 +41,14 @@ button:disabled{opacity:.4}
 <nav></nav>
 <div id="view"></div>
 </div>
+<p><a href="privacy.html" style="color:var(--main)">প্রাইভেসি পলিসি ও শর্তাবলি</a></p>
 <p id="msg" role="status">লোড হচ্ছে…</p>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-let tasks=[],wds=[],reqs=[];
+let dels=[],tasks=[],wds=[],reqs=[];
 let me=null,admin=false,mine=[],pending=[],tab='কাজ',openTask=null,stops=[];
 const bn=n=>n.toLocaleString('bn-BD');
 const $=id=>document.getElementById(id);
@@ -102,7 +103,21 @@ function draw(){
     const c=card(me.email);el('p','অনুমোদিত কাজ: '+bn(ok.length),c);el('p','মোট আয়: ৳'+bn(total),c);el('small','আপনার UID: '+me.uid,c);
     
   }
+  if(tab==='প্রোফাইল')el('button','অ্যাকাউন্ট মোছার অনুরোধ',v).onclick=e=>{
+    const b=e.target;
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='নিশ্চিত? আবার চাপুন';say('বাকি ব্যালেন্স থাকলে আগে উত্তোলন করুন');return}
+    db.collection('del').doc(me.uid).set({email:me.email}).then(()=>say('অনুরোধ জমা হয়েছে। ৭ দিনের মধ্যে মোছা হবে।')).catch(dbFail);
+  };
   if(tab==='অ্যাডমিন'){
+    dels.forEach(d=>{const c=card('মোছার অনুরোধ: '+d.email);el('small','UID: '+d.id,c);el('br','',c);
+      el('button','জমার তথ্য মুছুন',c).onclick=async()=>{
+        try{
+          const q=await db.collection('subs').where('uid','==',d.id).get(),batch=db.batch();
+          q.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('del').doc(d.id));
+          await batch.commit();say('মোছা হয়েছে। এবার Firebase Authentication থেকে '+d.email+' অ্যাকাউন্টটি মুছুন।');
+        }catch(e){dbFail(e)}
+      };
+    });
     const f=card('নতুন কাজ যোগ করুন');
     const t=el('input','',f);t.placeholder='কাজের বিবরণ';t.maxLength=200;
     const p=el('input','',f);p.placeholder='পারিশ্রমিক (টাকা)';p.type='number';
@@ -145,7 +160,7 @@ $('out').onclick=()=>auth.signOut();
 const db=firebase.firestore();
 const rows=q=>q.docs.map(d=>({id:d.id,...d.data()})).filter(x=>typeof x.title==='string');
 auth.onAuthStateChanged(u=>{
-  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];pending=[];tab='কাজ';openTask=null;
+  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];dels=[];pending=[];tab='কাজ';openTask=null;
   $('auth').hidden=!!u;$('app').hidden=!u;say('');$('pw').value='';
   if(!u)return;
   draw();
@@ -156,6 +171,7 @@ auth.onAuthStateChanged(u=>{
     if(!d.exists||me!==u)return;admin=true;
     stops.push(db.collection('subs').where('status','==','pending').onSnapshot(q=>{pending=rows(q);draw()},dbFail));
     stops.push(db.collection('wds').where('status','==','pending').onSnapshot(q=>{reqs=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
+    stops.push(db.collection('del').onSnapshot(q=>{dels=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     draw();
   }).catch(dbFail);
 });
