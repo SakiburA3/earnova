@@ -86,7 +86,13 @@ function draw(){
     el('button','জমা দিন',c).onclick=()=>{
       const answer=inp.value.trim();if(!answer)return say('আগে উত্তর লিখুন');
       openTask=null;
-      db.collection('subs').doc(me.uid+'_'+i).set({uid:me.uid,task:i,title:q,pay,answer,status:'pending'}).then(()=>say('জমা হয়েছে')).catch(dbFail);
+      const sr=db.collection('subs').doc(me.uid+'_'+i),qr=db.collection('quota').doc(me.uid),day=Math.floor(Date.now()/864e5);
+      db.runTransaction(async t=>{
+        const s=await t.get(qr),n=s.exists&&s.data().d===day?s.data().n+1:1;
+        if(n>20)throw {code:'limit'};
+        t.set(qr,{d:day,n});
+        t.set(sr,{uid:me.uid,task:i,title:q,pay,answer,status:'pending'});
+      }).then(()=>say('জমা হয়েছে')).catch(e=>e&&e.code==='limit'?say('আজকের সীমা (২০টি জমা) শেষ। কাল আবার চেষ্টা করুন'):dbFail(e));
     };
     el('button','ফিরে যান',c).onclick=()=>{openTask=null;draw()};
   });
@@ -126,7 +132,7 @@ function draw(){
       el('button','জমার তথ্য মুছুন',c).onclick=async()=>{
         try{
           const q=await db.collection('subs').where('uid','==',d.id).get(),batch=db.batch();
-          q.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('del').doc(d.id));batch.delete(db.collection('consents').doc(d.id));logAct(batch,'data_delete',d.id,d.id);
+          q.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('del').doc(d.id));batch.delete(db.collection('consents').doc(d.id));batch.delete(db.collection('quota').doc(d.id));logAct(batch,'data_delete',d.id,d.id);
           await batch.commit();say('মোছা হয়েছে। এবার Firebase Authentication থেকে '+d.email+' অ্যাকাউন্টটি মুছুন।');
         }catch(e){dbFail(e)}
       };
