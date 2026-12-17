@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Earnova</title>
+<meta name="claude:search" content="Earnova: বাংলায় মাইক্রো-টাস্ক অ্যাপের ডেমো। ইউজার ছোটো কাজ বেছে উত্তর জমা দেয়, অ্যাডমিন যাচাই করে, ওয়ালেটে টাকা যোগ হয়। আসল টাকার লেনদেন নেই।">
+<style>
+:root{--bg:#f4f8f7;--card:#fff;--ink:#1f3336;--mute:#587074;--main:#17706e;--on:#fff;--line:#d8e6e4;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111b1d;--card:#1a282b;--ink:#e2eeed;--mute:#9db4b5;--main:#76c7bd;--on:#0c2422;--line:#2d4245;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111b1d;--card:#1a282b;--ink:#e2eeed;--mute:#9db4b5;--main:#76c7bd;--on:#0c2422;--line:#2d4245;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Hind Siliguri',sans-serif}
+main{max-width:460px;margin:auto;padding:16px}
+.wallet{background:var(--main);color:var(--on);border-radius:20px;padding:18px}
+.wallet b{font-size:2.2rem;display:block}
+nav{display:flex;gap:6px;margin:14px 0}
+nav{flex-wrap:wrap}
+nav button{flex:1 0 30%}
+button{font:inherit;padding:8px 12px;border-radius:10px;border:1px solid var(--main);background:transparent;color:var(--main)}
+button.on{background:var(--main);color:var(--on)}
+h1{margin:0 0 10px;font-size:1.6rem;color:var(--main)}
+.item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--main);border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+input,select{width:100%;font:inherit;padding:8px;margin:8px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+small{color:var(--mute)}
+button:disabled{opacity:.4}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<main>
+<h1>Earnova</h1>
+<div id="auth" class="item" hidden>
+<input id="em" type="email" placeholder="ইমেইল">
+<input id="pw" type="password" placeholder="পাসওয়ার্ড (অন্তত ৬ অক্ষর)">
+<button id="in">লগইন</button> <button id="up">নতুন অ্যাকাউন্ট</button> <button id="fp">পাসওয়ার্ড ভুলে গেছি</button>
+</div>
+<div id="app" hidden>
+<button id="out">লগআউট</button>
+<div class="wallet">আপনার ব্যালেন্স<b id="bal"></b>পরীক্ষামূলক সংস্করণ</div>
+<nav></nav>
+<div id="view"></div>
+</div>
+<p id="msg" role="status">লোড হচ্ছে…</p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+let tasks=[],wds=[],reqs=[];
+let me=null,admin=false,mine=[],pending=[],tab='কাজ',openTask=null,stops=[];
+const bn=n=>n.toLocaleString('bn-BD');
+const $=id=>document.getElementById(id);
+function el(t,text,p){const e=document.createElement(t);e.textContent=text||'';p&&p.append(e);return e}
+function say(t){$('msg').textContent=t}
+const dbFail=e=>say('ডেটাবেসে সমস্যা ('+e.code+')');
+function card(title){const c=el('div','',$('view'));c.className='item';el('div',title,c);return c}
+function draw(){
+  const chosen=$('method')&&$('method').value;
+  const keep=[...document.querySelectorAll('#view input')].map(x=>[x.placeholder,x.value]);
+  const ok=mine.filter(x=>x.status==='approved'),total=ok.reduce((t,x)=>t+x.pay,0);
+  const used=wds.filter(w=>w.status!=='rejected').reduce((t,w)=>t+w.amount,0),bal=total-used;
+  $('bal').textContent='৳'+bn(bal);
+  const nav=document.querySelector('nav'),v=$('view');nav.textContent='';v.textContent='';
+  ['কাজ','ইতিহাস','উত্তোলন','প্রোফাইল'].concat(admin?['অ্যাডমিন']:[]).forEach(n=>{const b=el('button',n,nav);b.className=n===tab?'on':'';b.onclick=()=>{tab=n;openTask=null;say('');draw()}});
+  if(tab==='কাজ'&&!tasks.some(t=>t.active))el('p','এখন কোনো কাজ নেই।',v);
+  if(tab==='কাজ')tasks.filter(t=>t.active).forEach(({id:i,title:q,pay})=>{
+    if(openTask!==null&&openTask!==i)return;
+    const c=card(q);el('small','পারিশ্রমিক ৳'+bn(pay),c);
+    const old=mine.find(x=>x.task===i);
+    if(old&&old.status!=='rejected'){el('div','জমা হয়েছে',c);return}
+    el('br','',c);
+    if(openTask===null){el('button','বিস্তারিত দেখুন',c).onclick=()=>{openTask=i;draw()};return}
+    el('p','সঠিক ও নিজের উত্তর দিন। অনুমোদন হলে টাকা যোগ হবে।',c);
+    const inp=el('input','',c);inp.placeholder='আপনার উত্তর';inp.maxLength=500;
+    el('button','জমা দিন',c).onclick=()=>{
+      const answer=inp.value.trim();if(!answer)return say('আগে উত্তর লিখুন');
+      openTask=null;
+      db.collection('subs').doc(me.uid+'_'+i).set({uid:me.uid,task:i,title:q,pay,answer,status:'pending'}).then(()=>say('জমা হয়েছে')).catch(dbFail);
+    };
+    el('button','ফিরে যান',c).onclick=()=>{openTask=null;draw()};
+  });
+  if(tab==='ইতিহাস'){
+    if(!mine.length)el('p','এখনো কোনো কাজ জমা দেননি।',v);
+    mine.forEach(x=>{const c=card(x.title);el('small','উত্তর: '+x.answer,c);el('div',{approved:'অনুমোদিত',rejected:'বাতিল',pending:'যাচাই চলছে'}[x.status],c)});
+  }
+  if(tab==='উত্তোলন'){
+    const f=card('সর্বনিম্ন উত্তোলন ৳৫০');
+    const m=el('select','',f);m.id='method';['বিকাশ','নগদ'].forEach(n=>el('option',n,m));
+    const num=el('input','',f);num.placeholder='মোবাইল নম্বর (১১ সংখ্যা)';num.inputMode='numeric';
+    const am=el('input','',f);am.placeholder='টাকার পরিমাণ';am.type='number';
+    el('button','অনুরোধ পাঠান',f).onclick=()=>{
+      const number=num.value.trim(),amount=Number(am.value);
+      if(!/^01[3-9][0-9]{8}$/.test(number))return say('সঠিক ১১ সংখ্যার নম্বর দিন (ইংরেজি সংখ্যায়)');
+      if(!Number.isInteger(amount)||amount<50||amount>bal)return say('পরিমাণ অন্তত ৳৫০ এবং ব্যালেন্সের মধ্যে হতে হবে');
+      am.value='';
+      db.collection('wds').add({uid:me.uid,method:m.value,number,amount,status:'pending'}).then(()=>say('অনুরোধ জমা হয়েছে')).catch(dbFail);
+    };
+    wds.forEach(w=>card('৳'+bn(w.amount)+' · '+w.method+' · '+{pending:'অপেক্ষমাণ',paid:'পাঠানো হয়েছে',rejected:'বাতিল'}[w.status]));
+  }
+  if(tab==='প্রোফাইল'){
+    const c=card(me.email);el('p','অনুমোদিত কাজ: '+bn(ok.length),c);el('p','মোট আয়: ৳'+bn(total),c);el('small','আপনার UID: '+me.uid,c);
+    
+  }
+  if(tab==='অ্যাডমিন'){
+    const f=card('নতুন কাজ যোগ করুন');
+    const t=el('input','',f);t.placeholder='কাজের বিবরণ';t.maxLength=200;
+    const p=el('input','',f);p.placeholder='পারিশ্রমিক (টাকা)';p.type='number';
+    el('button','যোগ করুন',f).onclick=()=>{
+      const title=t.value.trim(),pay=Number(p.value);
+      if(!title||!Number.isInteger(pay)||pay<1||pay>1000)return say('বিবরণ ও ১ থেকে ১০০০ টাকার পূর্ণ সংখ্যা দিন');
+      db.collection('tasks').add({title,pay,active:true}).then(()=>say('কাজ যোগ হয়েছে')).catch(dbFail);
+    };
+    tasks.forEach(k=>{const c=card(k.title);el('small','৳'+bn(k.pay)+(k.active?' · চালু':' · বন্ধ'),c);el('br','',c);
+      el('button',k.active?'বন্ধ করুন':'চালু করুন',c).onclick=()=>db.collection('tasks').doc(k.id).update({active:!k.active}).catch(dbFail);});
+    el('h3','উত্তোলন অনুরোধ',v);
+    reqs.forEach(w=>{const c=card('৳'+bn(w.amount)+' · '+w.method+' '+w.number);
+      const info=el('small','ব্যালেন্স যাচাই হচ্ছে…',c);el('br','',c);
+      const pay=el('button','টাকা পাঠিয়েছি',c);pay.disabled=true;
+      const set=status=>db.collection('wds').doc(w.id).update({status}).catch(dbFail);
+      pay.onclick=()=>set('paid');el('button','বাতিল',c).onclick=()=>set('rejected');
+      Promise.all(['subs','wds'].map(n=>db.collection(n).where('uid','==',w.uid).get())).then(([a,b])=>{
+        const earned=a.docs.map(d=>d.data()).filter(x=>x.status==='approved').reduce((t,x)=>t+(x.pay||0),0);
+        const paid=b.docs.map(d=>d.data()).filter(x=>x.status==='paid').reduce((t,x)=>t+x.amount,0);
+        info.textContent='মোট আয় ৳'+bn(earned)+', আগে পাঠানো ৳'+bn(paid);
+        if(w.amount<=earned-paid)pay.disabled=false;else info.textContent+=' (ব্যালেন্স কম, টাকা পাঠাবেন না)';
+      }).catch(dbFail);
+    });
+    el('h3','যাচাই করুন',v);
+    if(!pending.length)el('p','যাচাইয়ের মতো কিছু নেই।',v);
+    pending.forEach(x=>{const c=card(x.title);el('small','৳'+bn(x.pay)+' · উত্তর: '+x.answer,c);el('br','',c);
+      [['অনুমোদন','approved'],['বাতিল','rejected']].forEach(([n,st])=>el('button',n,c).onclick=()=>db.collection('subs').doc(x.id).update({status:st}).catch(dbFail));
+    });
+  }
+  if(chosen&&$('method'))$('method').value=chosen;
+  keep.forEach(([p,val])=>{const x=[...document.querySelectorAll('#view input')].find(y=>y.placeholder===p);if(x&&val)x.value=val});
+}
+firebase.initializeApp({apiKey:"AIzaSyB1AmsSD8SBC4WETK89cDzeDg8zPaHlXNM",authDomain:"earnova-40d7a.firebaseapp.com",projectId:"earnova-40d7a",storageBucket:"earnova-40d7a.firebasestorage.app",messagingSenderId:"489837412510",appId:"1:489837412510:web:1f589e370d9171455dbb8f"});
+const auth=firebase.auth();
+const fail=e=>say('হয়নি। ইমেইল, পাসওয়ার্ড ও ইন্টারনেট দেখে আবার চেষ্টা করুন। ('+e.code+')');
+$('in').onclick=()=>auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value).catch(fail);
+$('up').onclick=()=>auth.createUserWithEmailAndPassword($('em').value.trim(),$('pw').value).catch(fail);
+$('fp').onclick=()=>auth.sendPasswordResetEmail($('em').value.trim()).then(()=>say('অ্যাকাউন্ট থাকলে ইমেইলে লিংক যাবে')).catch(fail);
+$('out').onclick=()=>auth.signOut();
+const db=firebase.firestore();
+const rows=q=>q.docs.map(d=>({id:d.id,...d.data()})).filter(x=>typeof x.title==='string');
+auth.onAuthStateChanged(u=>{
+  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];pending=[];tab='কাজ';openTask=null;
+  $('auth').hidden=!!u;$('app').hidden=!u;say('');$('pw').value='';
+  if(!u)return;
+  draw();
+  stops.push(db.collection('wds').where('uid','==',u.uid).onSnapshot(q=>{wds=q.docs.map(d=>d.data());draw()},dbFail));
+  stops.push(db.collection('tasks').onSnapshot(q=>{tasks=rows(q);draw()},dbFail));
+  stops.push(db.collection('subs').where('uid','==',u.uid).onSnapshot(q=>{mine=rows(q);draw()},dbFail));
+  db.collection('admins').doc(u.uid).get().then(d=>{
+    if(!d.exists||me!==u)return;admin=true;
+    stops.push(db.collection('subs').where('status','==','pending').onSnapshot(q=>{pending=rows(q);draw()},dbFail));
+    stops.push(db.collection('wds').where('status','==','pending').onSnapshot(q=>{reqs=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
+    draw();
+  }).catch(dbFail);
+});
+</script>
+</body>
+</html>
