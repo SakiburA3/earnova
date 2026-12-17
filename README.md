@@ -1,0 +1,2 @@
+# earnova
+Earnova Earning App
