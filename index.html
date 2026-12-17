@@ -35,6 +35,7 @@ button:disabled{opacity:.4}
 <div id="auth" class="item" hidden>
 <input id="em" type="email" placeholder="ইমেইল">
 <input id="pw" type="password" placeholder="পাসওয়ার্ড (অন্তত ৬ অক্ষর)">
+<label style="display:block;margin:8px 0;font-size:.9rem"><input id="ag" type="checkbox" style="width:auto;margin:0 6px 0 0">নতুন অ্যাকাউন্টের জন্য: আমি <a href="privacy.html" target="_blank" rel="noopener" style="color:var(--main)">প্রাইভেসি পলিসি ও শর্তাবলি</a> পড়েছি, আমার বয়স অন্তত ১৮ এবং আমি সম্মত।</label>
 <button id="in">লগইন</button> <button id="up">নতুন অ্যাকাউন্ট</button> <button id="fp">পাসওয়ার্ড ভুলে গেছি</button>
 </div>
 <div id="vf" class="item" hidden>
@@ -54,13 +55,15 @@ button:disabled{opacity:.4}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-let dels=[],tasks=[],wds=[],reqs=[];
+let dels=[],tasks=[],wds=[],reqs=[],logs=[];
 let me=null,admin=false,mine=[],pending=[],tab='কাজ',openTask=null,stops=[];
 const bn=n=>n.toLocaleString('bn-BD');
 const $=id=>document.getElementById(id);
 function el(t,text,p){const e=document.createElement(t);e.textContent=text||'';p&&p.append(e);return e}
 function say(t){$('msg').textContent=t}
 const dbFail=e=>say('ডেটাবেসে সমস্যা ('+e.code+')');
+const logAct=(b,act,ref,to)=>b.set(db.collection('logs').doc(),{by:me.uid,act,ref,to:to||'',at:firebase.firestore.FieldValue.serverTimestamp()});
+const actName={sub_approved:'কাজ অনুমোদন',sub_rejected:'কাজ বাতিল',wd_paid:'টাকা পাঠানো',wd_rejected:'উত্তোলন বাতিল',task_add:'নতুন কাজ যোগ',task_on:'কাজ চালু',task_off:'কাজ বন্ধ',data_delete:'ইউজারের তথ্য মোছা'};
 function card(title){const c=el('div','',$('view'));c.className='item';el('div',title,c);return c}
 function draw(){
   const chosen=$('method')&&$('method').value;
@@ -100,8 +103,12 @@ function draw(){
       const number=num.value.trim(),amount=Number(am.value);
       if(!/^01[3-9][0-9]{8}$/.test(number))return say('সঠিক ১১ সংখ্যার নম্বর দিন (ইংরেজি সংখ্যায়)');
       if(!Number.isInteger(amount)||amount<50||amount>bal)return say('পরিমাণ অন্তত ৳৫০ এবং ব্যালেন্সের মধ্যে হতে হবে');
+      if(wds.some(w=>w.status==='pending'))return say('আগের অনুরোধটি শেষ না হওয়া পর্যন্ত নতুন অনুরোধ করা যাবে না');
       am.value='';
-      db.collection('wds').add({uid:me.uid,method:m.value,number,amount,status:'pending'}).then(()=>say('অনুরোধ জমা হয়েছে')).catch(dbFail);
+      const ref=db.collection('wds').doc(),b=db.batch();
+      b.set(db.collection('wlock').doc(me.uid),{uid:me.uid,wid:ref.id});
+      b.set(ref,{uid:me.uid,method:m.value,number,amount,status:'pending'});
+      b.commit().then(()=>say('অনুরোধ জমা হয়েছে')).catch(dbFail);
     };
     wds.forEach(w=>card('৳'+bn(w.amount)+' · '+w.method+' · '+{pending:'অপেক্ষমাণ',paid:'পাঠানো হয়েছে',rejected:'বাতিল'}[w.status]));
   }
@@ -119,7 +126,7 @@ function draw(){
       el('button','জমার তথ্য মুছুন',c).onclick=async()=>{
         try{
           const q=await db.collection('subs').where('uid','==',d.id).get(),batch=db.batch();
-          q.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('del').doc(d.id));
+          q.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('del').doc(d.id));batch.delete(db.collection('consents').doc(d.id));logAct(batch,'data_delete',d.id,d.id);
           await batch.commit();say('মোছা হয়েছে। এবার Firebase Authentication থেকে '+d.email+' অ্যাকাউন্টটি মুছুন।');
         }catch(e){dbFail(e)}
       };
@@ -130,15 +137,15 @@ function draw(){
     el('button','যোগ করুন',f).onclick=()=>{
       const title=t.value.trim(),pay=Number(p.value);
       if(!title||!Number.isInteger(pay)||pay<1||pay>1000)return say('বিবরণ ও ১ থেকে ১০০০ টাকার পূর্ণ সংখ্যা দিন');
-      db.collection('tasks').add({title,pay,active:true}).then(()=>say('কাজ যোগ হয়েছে')).catch(dbFail);
+      const ref=db.collection('tasks').doc(),b=db.batch();b.set(ref,{title,pay,active:true});logAct(b,'task_add',ref.id);b.commit().then(()=>say('কাজ যোগ হয়েছে')).catch(dbFail);
     };
     tasks.forEach(k=>{const c=card(k.title);el('small','৳'+bn(k.pay)+(k.active?' · চালু':' · বন্ধ'),c);el('br','',c);
-      el('button',k.active?'বন্ধ করুন':'চালু করুন',c).onclick=()=>db.collection('tasks').doc(k.id).update({active:!k.active}).catch(dbFail);});
+      el('button',k.active?'বন্ধ করুন':'চালু করুন',c).onclick=()=>{const b=db.batch();b.update(db.collection('tasks').doc(k.id),{active:!k.active});logAct(b,k.active?'task_off':'task_on',k.id);b.commit().catch(dbFail)};});
     el('h3','উত্তোলন অনুরোধ',v);
     reqs.forEach(w=>{const c=card('৳'+bn(w.amount)+' · '+w.method+' '+w.number);
       const info=el('small','ব্যালেন্স যাচাই হচ্ছে…',c);el('br','',c);
       const pay=el('button','টাকা পাঠিয়েছি',c);pay.disabled=true;
-      const set=status=>db.collection('wds').doc(w.id).update({status}).catch(dbFail);
+      const set=status=>{const b=db.batch();b.update(db.collection('wds').doc(w.id),{status});b.delete(db.collection('wlock').doc(w.uid));logAct(b,'wd_'+status,w.id,w.uid);return b.commit().catch(dbFail)};
       const calc=()=>Promise.all(['subs','wds'].map(n=>db.collection(n).where('uid','==',w.uid).get())).then(([a,b])=>({
         earned:a.docs.map(d=>d.data()).filter(x=>x.status==='approved').reduce((t,x)=>t+(x.pay||0),0),
         paid:b.docs.map(d=>d.data()).filter(x=>x.status==='paid').reduce((t,x)=>t+x.amount,0)}));
@@ -155,8 +162,11 @@ function draw(){
     el('h3','যাচাই করুন',v);
     if(!pending.length)el('p','যাচাইয়ের মতো কিছু নেই।',v);
     pending.forEach(x=>{const c=card(x.title);el('small','৳'+bn(x.pay)+' · উত্তর: '+x.answer,c);el('br','',c);
-      [['অনুমোদন','approved'],['বাতিল','rejected']].forEach(([n,st])=>el('button',n,c).onclick=()=>db.collection('subs').doc(x.id).update({status:st}).catch(dbFail));
+      [['অনুমোদন','approved'],['বাতিল','rejected']].forEach(([n,st])=>el('button',n,c).onclick=()=>{const b=db.batch();b.update(db.collection('subs').doc(x.id),{status:st});logAct(b,'sub_'+st,x.id,x.uid);b.commit().catch(dbFail)});
     });
+    el('h3','অ্যাডমিন লগ (সর্বশেষ ২০টি)',v);
+    if(!logs.length)el('p','কোনো লগ নেই।',v);
+    logs.forEach(l=>{const c=card((actName[l.act]||l.act)+' · '+(l.at&&l.at.toDate?l.at.toDate().toLocaleString('bn-BD'):'এইমাত্র'));el('small','রেফ: '+l.ref,c)});
   }
   if(chosen&&$('method'))$('method').value=chosen;
   keep.forEach(([p,val])=>{const x=[...document.querySelectorAll('#view input')].find(y=>y.placeholder===p);if(x&&val)x.value=val});
@@ -168,7 +178,11 @@ $('in').onclick=()=>auth.signInWithEmailAndPassword($('em').value.trim(),$('pw')
 $('up').onclick=()=>{
   const pw=$('pw').value;
   if(pw.length<8)return say('পাসওয়ার্ড অন্তত ৮ অক্ষরের দিন');
-  auth.createUserWithEmailAndPassword($('em').value.trim(),pw).then(c=>c.user.sendEmailVerification()).catch(fail);
+  if(!$('ag').checked)return say('আগে শর্তাবলিতে সম্মতি দিন');
+  auth.createUserWithEmailAndPassword($('em').value.trim(),pw).then(c=>Promise.all([
+    c.user.sendEmailVerification(),
+    db.collection('consents').doc(c.user.uid).set({v:'2026-12-17',at:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>{})
+  ])).catch(fail);
 };
 $('vfok').onclick=()=>{const u=auth.currentUser;if(!u)return;
   u.reload().then(()=>u.getIdToken(true)).then(()=>{if(u.emailVerified)location.reload();else say('এখনো যাচাই হয়নি। ইমেইলের লিংকে চাপ দিন।')}).catch(fail)};
@@ -182,7 +196,7 @@ $('out').onclick=()=>auth.signOut();
 const db=firebase.firestore();
 const rows=q=>q.docs.map(d=>({id:d.id,...d.data()})).filter(x=>typeof x.title==='string');
 auth.onAuthStateChanged(u=>{
-  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];dels=[];pending=[];tab='কাজ';openTask=null;
+  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];dels=[];pending=[];logs=[];tab='কাজ';openTask=null;
   $('auth').hidden=!!u;$('vf').hidden=!(u&&!u.emailVerified);$('app').hidden=!(u&&u.emailVerified);say('');$('pw').value='';
   bump();
   if(!u||!u.emailVerified)return;
@@ -195,6 +209,7 @@ auth.onAuthStateChanged(u=>{
     stops.push(db.collection('subs').where('status','==','pending').onSnapshot(q=>{pending=rows(q);draw()},dbFail));
     stops.push(db.collection('wds').where('status','==','pending').onSnapshot(q=>{reqs=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     stops.push(db.collection('del').onSnapshot(q=>{dels=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
+    stops.push(db.collection('logs').orderBy('at','desc').limit(20).onSnapshot(q=>{logs=q.docs.map(d=>d.data());draw()},dbFail));
     draw();
   }).catch(dbFail);
 });
