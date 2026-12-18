@@ -26,7 +26,7 @@ button{font:inherit;padding:8px 12px;border-radius:10px;border:1px solid var(--m
 button.on{background:var(--main);color:var(--on)}
 h1{margin:0 0 10px;font-size:1.6rem;color:var(--main)}
 .item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--main);border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
-input,select{width:100%;font:inherit;padding:8px;margin:8px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+input,select,textarea{width:100%;font:inherit;padding:8px;margin:8px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
 small{color:var(--mute)}
 button:disabled{opacity:.4}
 </style>
@@ -58,7 +58,11 @@ button:disabled{opacity:.4}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-let dels=[],tasks=[],wds=[],reqs=[],logs=[],counts={},stats={earned:0,paid:0},bans=[],isBanned=false,tl=false,ml=false,wl=false;
+const MIN_FIRST=3;
+const CATS={work:'কাজ অনুমোদন নিয়ে',money:'টাকা উত্তোলন নিয়ে',bug:'অ্যাপে ত্রুটি',other:'অন্য কিছু'};
+const fdate=a=>a&&a.toDate?a.toDate().toLocaleDateString('bn-BD'):'এইমাত্র';
+const tsec=a=>a&&a.toDate?a.toDate().getTime():Date.now();
+let rpMine=[],rpOpen=[],repCat='work',seen={},seenFor='',fresh=new Set(),sq='',exp={},confirmK='',skipDup=true,busy=false,dels=[],tasks=[],wds=[],reqs=[],logs=[],counts={},stats={earned:0,paid:0},bans=[],isBanned=false,tl=false,ml=false,wl=false;
 let me=null,admin=false,mine=[],pending=[],tab='কাজ',openTask=null,stops=[];
 const bn=n=>n.toLocaleString('bn-BD');
 const $=id=>document.getElementById(id);
@@ -70,12 +74,20 @@ const actName={sub_approved:'কাজ অনুমোদন',sub_rejected:'ক�
 function card(title){const c=el('div','',$('view'));c.className='item';el('div',title,c);return c}
 function draw(){
   const chosen=$('method')&&$('method').value;
-  const keep=[...document.querySelectorAll('#view input')].map(x=>[x.placeholder,x.value]);
+  const keep=[...document.querySelectorAll('#view input,#view textarea')].map(x=>[x.placeholder,x.value]);
   const ok=mine.filter(x=>x.status==='approved'),total=ok.reduce((t,x)=>t+x.pay,0);
   const used=wds.filter(w=>w.status!=='rejected').reduce((t,w)=>t+w.amount,0),bal=total-used;
   $('bal').textContent=ml&&wl?'৳'+bn(bal):'…';
   const nav=document.querySelector('nav'),v=$('view');nav.textContent='';v.textContent='';
-  ['কাজ','ইতিহাস','উত্তোলন','প্রোফাইল'].concat(admin?['অ্যাডমিন']:[]).forEach(n=>{const b=el('button',n,nav);b.className=n===tab?'on':'';b.onclick=()=>{tab=n;openTask=null;say('');draw()}});
+  const sk='earnova_seen_'+me.uid;
+  if(ml&&seenFor!==me.uid){seenFor=me.uid;let raw=null;try{raw=JSON.parse(localStorage.getItem(sk))}catch(e){}
+    if(raw)seen=raw;else{seen={};mine.forEach(x=>{if(x.status!=='pending')seen[x.id]=x.status});try{localStorage.setItem(sk,JSON.stringify(seen))}catch(e){}}}
+  const unseen=ml?mine.filter(x=>x.status!=='pending'&&seen[x.id]!==x.status):[];
+  if(tab==='ইতিহাস'&&unseen.length){unseen.forEach(x=>{fresh.add(x.id);seen[x.id]=x.status});try{localStorage.setItem(sk,JSON.stringify(seen))}catch(e){}}
+  const badgeN=tab==='ইতিহাস'?0:unseen.length;
+  ['কাজ','ইতিহাস','উত্তোলন','প্রোফাইল','সমস্যা জানান'].concat(admin?['অ্যাডমিন']:[]).forEach(n=>{const b=el('button',n,nav);b.className=n===tab?'on':'';
+    if(n==='অ্যাডমিন'&&rpOpen.length){const sp=el('span',bn(rpOpen.length),b);sp.style.cssText='background:#c0392b;color:#fff;border-radius:10px;padding:0 6px;margin-left:6px;font-size:.75rem';sp.setAttribute('aria-label',bn(rpOpen.length)+'টি খোলা অভিযোগ')}
+    if(n==='ইতিহাস'&&badgeN>0){const sp=el('span',bn(badgeN),b);sp.style.cssText='background:#c0392b;color:#fff;border-radius:10px;padding:0 6px;margin-left:6px;font-size:.75rem';sp.setAttribute('aria-label',bn(badgeN)+'টি নতুন খবর')}b.onclick=()=>{if(n!=='ইতিহাস')fresh=new Set();tab=n;openTask=null;say('');draw()}});
   if(isBanned)el('p','⚠ আপনার অ্যাকাউন্ট স্থগিত করা হয়েছে। নতুন কাজ জমা ও উত্তোলন বন্ধ। সহায়তা: sakiburrahman160@gmail.com',v).style.color='#c0392b';
   if(tab==='কাজ'&&!isBanned&&!tl)el('p','লোড হচ্ছে…',v);
   else if(tab==='কাজ'&&!isBanned&&!tasks.some(t=>t.active))el('p','এখন কোনো কাজ নেই।',v);
@@ -107,9 +119,11 @@ function draw(){
   });
   if(tab==='ইতিহাস'){
     if(!ml)el('p','লোড হচ্ছে…',v);else if(!mine.length)el('p','এখনো কোনো কাজ জমা দেননি।',v);
-    mine.forEach(x=>{const c=card(x.title);el('small','উত্তর: '+x.answer,c);el('div',{approved:'অনুমোদিত',rejected:'বাতিল',pending:'যাচাই চলছে'}[x.status],c);if(x.status==='rejected'&&x.reason)el('small','কারণ: '+x.reason,c)});
+    mine.forEach(x=>{const c=card(x.title);if(fresh.has(x.id)){const nw=el('div','● নতুন',c);nw.style.cssText='color:#c0392b;font-weight:700'}el('small','উত্তর: '+x.answer,c);el('div',{approved:'অনুমোদিত',rejected:'বাতিল',pending:'যাচাই চলছে'}[x.status],c);if(x.status==='rejected'&&x.reason)el('small','কারণ: '+x.reason,c)});
   }
   if(tab==='উত্তোলন'){
+    const okN=mine.filter(x=>x.status==='approved').length,firstOk=wds.some(w=>w.status==='paid')||okN>=MIN_FIRST;
+    if(ml&&wl&&!firstOk){const nc=card('প্রথম উত্তোলনের শর্ত');nc.style.borderLeftColor='#c0392b';el('small','প্রথমবার টাকা তুলতে অন্তত '+bn(MIN_FIRST)+'টি অনুমোদিত কাজ লাগবে। এখন অনুমোদিত: '+bn(okN)+'টি। আরও '+bn(MIN_FIRST-okN)+'টি কাজ অনুমোদিত হলে অনুরোধ করতে পারবেন।',nc)}
     const f=card('সর্বনিম্ন উত্তোলন ৳৫০');el('small','অনুরোধের পর সাধারণত ৭২ ঘণ্টার মধ্যে টাকা পাঠানো হয়।',f);
     const m=el('select','',f);m.id='method';['বিকাশ','নগদ'].forEach(n=>el('option',n,m));
     const num=el('input','',f);num.placeholder='মোবাইল নম্বর (১১ সংখ্যা)';num.inputMode='numeric';
@@ -122,6 +136,7 @@ function draw(){
       const amount=Number(en(am.value));
       if(!/^01[3-9][0-9]{8}$/.test(number))return say('সঠিক ১১ সংখ্যার নম্বর দিন (ইংরেজি সংখ্যায়)');
       if(!(ml&&wl))return say('লোড হচ্ছে, একটু অপেক্ষা করুন');
+      if(!firstOk)return say('প্রথম উত্তোলনের জন্য অন্তত '+bn(MIN_FIRST)+'টি অনুমোদিত কাজ লাগবে (আছে '+bn(okN)+'টি)');
       if(!Number.isInteger(amount)||amount<50||amount>bal)return say('পরিমাণ অন্তত ৳৫০ এবং ব্যালেন্সের মধ্যে হতে হবে');
       if(wds.some(w=>w.status==='pending'))return say('আগের অনুরোধটি শেষ না হওয়া পর্যন্ত নতুন অনুরোধ করা যাবে না');
       am.value='';
@@ -132,6 +147,23 @@ function draw(){
       b.commit().then(()=>say('অনুরোধ জমা হয়েছে')).catch(dbFail);
     };
     wds.forEach(w=>card('৳'+bn(w.amount)+' · '+w.method+' · '+{pending:'অপেক্ষমাণ',paid:'পাঠানো হয়েছে',rejected:'বাতিল'}[w.status]));
+  }
+  if(tab==='সমস্যা জানান'){
+    const f=card('সমস্যা জানান');el('small','আপনার UID ও ইমেইল নিজে থেকেই অ্যাডমিনের কাছে যাবে, আলাদা করে লিখতে হবে না।',f);
+    if(rpMine.some(r=>r.status==='open'))el('p','আপনার একটি অভিযোগ যাচাইয়ের অপেক্ষায় আছে। সমাধান হলে নতুন অভিযোগ করতে পারবেন।',f);
+    else{
+      const sel=el('select','',f);Object.keys(CATS).forEach(k=>{const o=el('option',CATS[k],sel);o.value=k});sel.value=repCat;sel.onchange=()=>{repCat=sel.value};
+      const ta=el('textarea','',f);ta.placeholder='সমস্যাটি লিখুন (অন্তত ১০ অক্ষর)';ta.rows=5;ta.maxLength=500;
+      el('button','পাঠান',f).onclick=()=>{
+        const msg=ta.value.trim();
+        if(msg.length<10)return say('অন্তত ১০ অক্ষরে সমস্যাটি লিখুন');
+        const ref=db.collection('reports').doc(),b=db.batch();
+        b.set(db.collection('rlock').doc(me.uid),{uid:me.uid,rid:ref.id});
+        b.set(ref,{uid:me.uid,email:me.email,cat:repCat,msg,status:'open',at:firebase.firestore.FieldValue.serverTimestamp()});
+        ta.value='';b.commit().then(()=>say('অভিযোগ পাঠানো হয়েছে')).catch(e=>{say('পাঠানো যায়নি। আগের অভিযোগ বাকি থাকলে সমাধান পর্যন্ত অপেক্ষা করুন ('+e.code+')')});
+      };
+    }
+    rpMine.slice().sort((a,b)=>tsec(b.at)-tsec(a.at)).forEach(r=>{const c=card(CATS[r.cat]||r.cat);el('small',fdate(r.at)+' · '+(r.status==='open'?'যাচাই চলছে':'সমাধান হয়েছে'),c);el('p',r.msg,c);if(r.reply)el('p','অ্যাডমিনের উত্তর: '+r.reply,c)});
   }
   if(tab==='প্রোফাইল'){
     const c=card(me.email);el('p','অনুমোদিত কাজ: '+bn(ok.length),c);el('p','মোট আয়: ৳'+bn(total),c);el('small','আপনার UID: '+me.uid,c);el('br','',c);const sup=el('a','সহায়তা: sakiburrahman160@gmail.com',c);sup.href='mailto:sakiburrahman160@gmail.com';sup.style.color='var(--main)';
@@ -168,7 +200,7 @@ function draw(){
     dels.forEach(d=>{const c=card('মোছার অনুরোধ: '+d.email);el('small','UID: '+d.id,c);el('br','',c);
       el('button','জমার তথ্য মুছুন',c).onclick=async()=>{
         try{
-          const q=await db.collection('subs').where('uid','==',d.id).get(),batch=db.batch();
+          const q=await db.collection('subs').where('uid','==',d.id).get(),rq=await db.collection('reports').where('uid','==',d.id).get(),batch=db.batch();rq.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('rlock').doc(d.id));
           q.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('del').doc(d.id));batch.delete(db.collection('consents').doc(d.id));batch.delete(db.collection('quota').doc(d.id));logAct(batch,'data_delete',d.id,d.id);
           await batch.commit();say('মোছা হয়েছে। এবার Firebase Authentication থেকে '+d.email+' অ্যাকাউন্টটি মুছুন।');
         }catch(e){dbFail(e)}
@@ -186,6 +218,14 @@ function draw(){
     };
     tasks.forEach(k=>{const c=card(k.title);el('small','৳'+bn(k.pay)+(k.active?' · চালু':' · বন্ধ')+' · জমা '+bn(counts[k.id]||0)+(k.max?'/'+bn(k.max):'')+' জন',c);el('br','',c);
       el('button',k.active?'বন্ধ করুন':'চালু করুন',c).onclick=()=>{const b=db.batch();b.update(db.collection('tasks').doc(k.id),{active:!k.active});logAct(b,k.active?'task_off':'task_on',k.id);b.commit().catch(dbFail)};});
+    el('h3','অভিযোগ ('+bn(rpOpen.length)+')',v);
+    if(!rpOpen.length)el('p','কোনো খোলা অভিযোগ নেই।',v);
+    rpOpen.slice().sort((a,b)=>tsec(a.at)-tsec(b.at)).forEach(r=>{
+      const c=card((CATS[r.cat]||r.cat)+' · '+fdate(r.at));el('p',r.msg,c);el('small',r.email+' · UID: '+r.uid,c);el('br','',c);
+      const rp=el('input','',c);rp.placeholder='ইউজারকে উত্তর ('+r.id.slice(0,6)+')';rp.maxLength=300;el('br','',c);
+      el('button','এই UID-এর জমা খুঁজুন',c).onclick=()=>{sq=r.uid.toLowerCase();draw()};
+      el('button','সমাধান হয়েছে',c).onclick=()=>{const b=db.batch();b.update(db.collection('reports').doc(r.id),{status:'resolved',reply:rp.value.trim()});b.delete(db.collection('rlock').doc(r.uid));b.commit().then(()=>say('সমাধান হিসেবে চিহ্নিত')).catch(dbFail)};
+    });
     el('h3','উত্তোলন অনুরোধ',v);
     reqs.forEach(w=>{const c=card('৳'+bn(w.amount)+' · '+w.method+' '+w.number);
       const info=el('small','ব্যালেন্স যাচাই হচ্ছে…',c);el('br','',c);
@@ -193,33 +233,77 @@ function draw(){
       const set=status=>{const b=db.batch();b.update(db.collection('wds').doc(w.id),{status});if(status==='paid')b.set(db.collection('stats').doc('main'),{paid:firebase.firestore.FieldValue.increment(w.amount)},{merge:true});b.delete(db.collection('wlock').doc(w.uid));logAct(b,'wd_'+status,w.id,w.uid);return b.commit().catch(dbFail)};
       const calc=()=>Promise.all(['subs','wds'].map(n=>db.collection(n).where('uid','==',w.uid).get())).then(([a,b])=>({
         earned:a.docs.map(d=>d.data()).filter(x=>x.status==='approved').reduce((t,x)=>t+(x.pay||0),0),
+        okN:a.docs.filter(d=>d.data().status==='approved').length,
+        paidN:b.docs.filter(d=>d.data().status==='paid').length,
         paid:b.docs.map(d=>d.data()).filter(x=>x.status==='paid').reduce((t,x)=>t+x.amount,0)}));
+      const needFirst=r=>r.paidN===0&&r.okN<MIN_FIRST;
       pay.onclick=async()=>{
         if(!pay.dataset.sure){pay.dataset.sure=1;pay.textContent='নিশ্চিত? আবার চাপুন';return}
-        try{const r=await calc();if(w.amount>r.earned-r.paid)return say('ব্যালেন্স কম, বাতিল করুন');await set('paid')}catch(e){dbFail(e)}
+        try{const r=await calc();if(needFirst(r))return say('প্রথম উত্তোলনের শর্ত পূরণ হয়নি, বাতিল করুন');if(w.amount>r.earned-r.paid)return say('ব্যালেন্স কম, বাতিল করুন');await set('paid')}catch(e){dbFail(e)}
       };
       el('button','বাতিল',c).onclick=()=>set('rejected');
       calc().then(r=>{
         info.textContent='মোট আয় ৳'+bn(r.earned)+', আগে পাঠানো ৳'+bn(r.paid);
+        if(needFirst(r)){info.textContent+=' · প্রথম উত্তোলন: অনুমোদিত কাজ '+bn(r.okN)+'/'+bn(MIN_FIRST)+' (শর্ত পূরণ হয়নি, বাতিল করুন)';info.style.color='#c0392b';return}
         if(w.amount<=r.earned-r.paid)pay.disabled=false;else info.textContent+=' (ব্যালেন্স কম, টাকা পাঠাবেন না)';
       }).catch(dbFail);
     });
     el('h3','যাচাই করুন',v);
+    const sf=card('ইউজার খুঁজুন');
+    const si=el('input','',sf);si.placeholder='UID দিয়ে খুঁজুন (অংশ হলেও চলবে)';si.value=sq;
+    el('button','খুঁজুন',sf).onclick=()=>{sq=si.value.trim().toLowerCase();draw()};
+    el('button','মুছুন',sf).onclick=()=>{si.value='';sq='';draw()};
     if(!pending.length)el('p','যাচাইয়ের মতো কিছু নেই।',v);
-    pending.forEach(x=>{const c=card(x.title);el('small','৳'+bn(x.pay)+' · উত্তর: '+x.answer,c);el('br','',c);
+    const dc={};pending.forEach(x=>{(dc[dupKey(x)]=dc[dupKey(x)]||new Set()).add(x.uid)});
+    const dn=x=>dc[dupKey(x)].size;
+    const dupCount=pending.filter(x=>dn(x)>1).length;
+    if(dupCount)el('p','⚠ '+bn(dupCount)+'টি জমায় একই উত্তর পাওয়া গেছে (লাল চিহ্ন)',v).style.color='#c0392b';
+    const one=x=>{const c=card(x.title);el('small','৳'+bn(x.pay)+' · উত্তর: '+x.answer,c);el('br','',c);el('small','UID: '+x.uid,c);
+      if(dn(x)>1){c.style.borderLeftColor='#c0392b';const w=el('div','⚠ '+bn(dn(x))+' জনের একই উত্তর',c);w.style.cssText='color:#c0392b;font-weight:700'}
+      el('br','',c);
       const rs=el('input','',c);rs.placeholder='বাতিলের কারণ ('+x.id.slice(0,6)+')';rs.maxLength=100;el('br','',c);
       [['অনুমোদন','approved'],['বাতিল','rejected']].forEach(([n,st])=>el('button',n,c).onclick=async()=>{
         try{const b=db.batch(),sr=db.collection('subs').doc(x.id);
           if(st==='approved'){b.update(sr,{status:st});b.set(db.collection('stats').doc('main'),{earned:firebase.firestore.FieldValue.increment(x.pay)},{merge:true})}
           else{b.update(sr,{status:st,reason:rs.value.trim()});const tr=db.collection('tcount').doc(x.task),tc=await tr.get();if(tc.exists&&tc.data().n>0)b.update(tr,{n:firebase.firestore.FieldValue.increment(-1)})}
           logAct(b,'sub_'+st,x.id,x.uid);await b.commit()}catch(e){dbFail(e)}});
-    });
+    };
+    const dsort=(a,b)=>(dn(b)>1)-(dn(a)>1)||(dn(a)>1?dupKey(a).localeCompare(dupKey(b)):0);
+    if(sq){
+      const hit=pending.filter(x=>(x.uid+' '+x.id).toLowerCase().includes(sq));
+      el('p','খোঁজার ফল: '+bn(hit.length)+'টি জমা (একসাথে অনুমোদন এখন বন্ধ, খোঁজা মুছলে ফিরবে)',v);
+      hit.sort(dsort).forEach(one);
+    }else{
+      const groups={};pending.forEach(x=>(groups[x.task]=groups[x.task]||[]).push(x));
+      Object.keys(groups).forEach(tid=>{
+        const list=groups[tid],sum=list.reduce((t,x)=>t+(x.pay||0),0),dupN=list.filter(x=>dn(x)>1).length;
+        const gc=card(list[0].title);el('small',bn(list.length)+'টি জমা · মোট ৳'+bn(sum)+(dupN?' · ⚠ '+bn(dupN)+'টিতে একই উত্তর':''),gc);
+        const lb=el('label','',gc);lb.style.cssText='display:block;margin:8px 0;font-size:.9rem';
+        const ck=el('input','',lb);ck.type='checkbox';ck.checked=skipDup;ck.style.cssText='width:auto;margin:0 6px 0 0';
+        ck.onchange=()=>{skipDup=ck.checked;confirmK='';draw()};
+        lb.append('একই উত্তরের (লাল) জমা বাদ দিন');
+        const target=skipDup?list.filter(x=>dn(x)<=1):list;
+        const rs=el('input','',gc);rs.placeholder='সবার বাতিলের কারণ ('+tid.slice(0,6)+')';rs.maxLength=100;
+        [['সব অনুমোদন','approved'],['সব বাতিল','rejected']].forEach(([n,st])=>{
+          const key=tid+st,sure=confirmK===key;
+          const bt=el('button',sure?'নিশ্চিত? '+bn(target.length)+'টি '+(st==='approved'?'অনুমোদন':'বাতিল')+' হবে, আবার চাপুন':n+' ('+bn(target.length)+')',gc);
+          bt.disabled=!target.length||busy;
+          bt.onclick=()=>{
+            if(!sure){confirmK=key;say('ভালো করে দেখে নিন, এটি একসাথে অনেক জমা বদলে দেবে');draw();return}
+            confirmK='';bulk(tid,target,st,rs.value.trim());
+          };
+        });
+        el('br','',gc);
+        el('button',exp[tid]?'একটা একটা করে লুকান':'একটা একটা করে দেখুন',gc).onclick=()=>{exp[tid]=!exp[tid];draw()};
+        if(exp[tid])list.slice().sort(dsort).forEach(one);
+      });
+    }
     el('h3','অ্যাডমিন লগ (সর্বশেষ ২০টি)',v);
     if(!logs.length)el('p','কোনো লগ নেই।',v);
     logs.forEach(l=>{const c=card((actName[l.act]||l.act)+' · '+(l.at&&l.at.toDate?l.at.toDate().toLocaleString('bn-BD'):'এইমাত্র'));el('small','রেফ: '+l.ref,c)});
   }
   if(chosen&&$('method'))$('method').value=chosen;
-  keep.forEach(([p,val])=>{const x=[...document.querySelectorAll('#view input')].find(y=>y.placeholder===p);if(x&&val)x.value=val});
+  keep.forEach(([p,val])=>{const x=[...document.querySelectorAll('#view input,#view textarea')].find(y=>y.placeholder===p);if(x&&val)x.value=val});
 }
 firebase.initializeApp({apiKey:"AIzaSyB1AmsSD8SBC4WETK89cDzeDg8zPaHlXNM",authDomain:"earnova-40d7a.firebaseapp.com",projectId:"earnova-40d7a",storageBucket:"earnova-40d7a.firebasestorage.app",messagingSenderId:"489837412510",appId:"1:489837412510:web:1f589e370d9171455dbb8f"});
 const auth=firebase.auth();
@@ -244,13 +328,32 @@ const bump=()=>{clearTimeout(idle);if(auth.currentUser)idle=setTimeout(()=>auth.
 $('fp').onclick=()=>auth.sendPasswordResetEmail($('em').value.trim()).then(()=>say('অ্যাকাউন্ট থাকলে ইমেইলে লিংক যাবে')).catch(fail);
 $('out').onclick=()=>{try{if(me)localStorage.removeItem('earnova_wd_'+me.uid)}catch(e){}auth.signOut()};
 const db=firebase.firestore();
+const normAns=a=>String(a).toLowerCase().replace(/[\s]+/g,' ').replace(/[।.!?,;:'"“”‘’]+$/g,'').trim();
+const dupKey=x=>x.task+'|'+normAns(x.answer);
+async function bulk(tid,list,st,reason){
+  if(busy)return;busy=true;draw();let done=0;
+  try{
+    const tr=db.collection('tcount').doc(tid);
+    for(let i=0;i<list.length;i+=8){
+      const part=list.slice(i,i+8),b=db.batch();
+      part.forEach(x=>{const sr=db.collection('subs').doc(x.id);b.update(sr,st==='approved'?{status:st}:{status:st,reason})});
+      if(st==='approved')b.set(db.collection('stats').doc('main'),{earned:firebase.firestore.FieldValue.increment(part.reduce((t,x)=>t+(x.pay||0),0))},{merge:true});
+      else{const tc=await tr.get();const d=Math.min(part.length,tc.exists?tc.data().n:0);if(d>0)b.update(tr,{n:firebase.firestore.FieldValue.increment(-d)})}
+      logAct(b,'sub_'+st,'bulk:'+tid.slice(0,6)+':'+part.length,'');
+      await b.commit();done+=part.length;say(bn(done)+'/'+bn(list.length)+' হয়েছে…');
+    }
+    say('শেষ: '+bn(done)+'টি জমা '+(st==='approved'?'অনুমোদিত':'বাতিল')+' হয়েছে');
+  }catch(e){say('থেমে গেছে: '+bn(done)+'টি হয়েছে, বাকিগুলো আবার চেষ্টা করুন ('+(e&&e.code||'')+')')}
+  busy=false;draw();
+}
 const rows=q=>q.docs.map(d=>({id:d.id,...d.data()})).filter(x=>typeof x.title==='string');
 auth.onAuthStateChanged(u=>{
-  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];dels=[];pending=[];logs=[];counts={};stats={earned:0,paid:0};bans=[];isBanned=false;tl=ml=wl=false;tab='কাজ';openTask=null;
+  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];dels=[];pending=[];logs=[];counts={};stats={earned:0,paid:0};bans=[];isBanned=false;tl=ml=wl=false;tab='কাজ';openTask=null;sq='';exp={};confirmK='';seen={};seenFor='';fresh=new Set();rpMine=[];rpOpen=[];
   $('auth').hidden=!!u;$('vf').hidden=!(u&&!u.emailVerified);$('app').hidden=!(u&&u.emailVerified);say('');$('pw').value='';
   bump();
   if(!u||!u.emailVerified)return;
   draw();
+  stops.push(db.collection('reports').where('uid','==',u.uid).onSnapshot(q=>{rpMine=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
   stops.push(db.collection('wds').where('uid','==',u.uid).onSnapshot(q=>{wds=q.docs.map(d=>d.data());wl=true;draw()},dbFail));
   stops.push(db.collection('tasks').onSnapshot(q=>{tasks=rows(q);tl=true;draw()},dbFail));
   stops.push(db.collection('subs').where('uid','==',u.uid).onSnapshot(q=>{mine=rows(q);ml=true;draw()},dbFail));
@@ -260,6 +363,7 @@ auth.onAuthStateChanged(u=>{
     if(!d.exists||me!==u)return;admin=true;
     stops.push(db.collection('subs').where('status','==','pending').onSnapshot(q=>{pending=rows(q);draw()},dbFail));
     stops.push(db.collection('wds').where('status','==','pending').onSnapshot(q=>{reqs=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
+    stops.push(db.collection('reports').where('status','==','open').onSnapshot(q=>{rpOpen=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     stops.push(db.collection('del').onSnapshot(q=>{dels=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     stops.push(db.collection('banned').onSnapshot(q=>{bans=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     stops.push(db.collection('stats').doc('main').onSnapshot(d=>{stats=d.exists?d.data():{earned:0,paid:0};draw()},dbFail));
