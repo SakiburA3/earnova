@@ -11,24 +11,26 @@
 <title>Earnova</title>
 <meta name="claude:search" content="Earnova: বাংলায় মাইক্রো-টাস্ক অ্যাপের ডেমো। ইউজার ছোটো কাজ বেছে উত্তর জমা দেয়, অ্যাডমিন যাচাই করে, ওয়ালেটে টাকা যোগ হয়। আসল টাকার লেনদেন নেই।">
 <style>
-:root{--bg:#f4f8f7;--card:#fff;--ink:#1f3336;--mute:#587074;--main:#17706e;--on:#fff;--line:#d8e6e4;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111b1d;--card:#1a282b;--ink:#e2eeed;--mute:#9db4b5;--main:#76c7bd;--on:#0c2422;--line:#2d4245;color-scheme:dark}}
-:root[data-theme="dark"]{--bg:#111b1d;--card:#1a282b;--ink:#e2eeed;--mute:#9db4b5;--main:#76c7bd;--on:#0c2422;--line:#2d4245;color-scheme:dark}
+:root{--bg:#fff;--card:#fff;--ink:#000;--mute:#000;--main:#000;--accent:#17706e;--on:#000;--line:#9aa9a7;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'Hind Siliguri',sans-serif}
+body{margin:0;background:#fff;color:#000;font:16px/1.6 'Hind Siliguri',sans-serif}
 main{max-width:460px;margin:auto;padding:16px}
-.wallet{background:var(--main);color:var(--on);border-radius:20px;padding:18px}
+.wallet{background:#fff;color:#000;border:2px solid #000;border-radius:20px;padding:18px}
 .wallet b{font-size:2.2rem;display:block}
-nav{display:flex;gap:6px;margin:14px 0}
-nav{flex-wrap:wrap}
+nav{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}
 nav button{flex:1 0 30%}
-button{font:inherit;padding:8px 12px;border-radius:10px;border:1px solid var(--main);background:transparent;color:var(--main)}
-button.on{background:var(--main);color:var(--on)}
-h1{margin:0 0 10px;font-size:1.6rem;color:var(--main)}
-.item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--main);border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
-input,select,textarea{width:100%;font:inherit;padding:8px;margin:8px 0;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
-small{color:var(--mute)}
-button:disabled{opacity:.4}
+button{font:inherit;padding:8px 12px;border-radius:10px;border:1.5px solid #000;background:#fff;color:#000;cursor:pointer;transition:background .12s,transform .12s;-webkit-tap-highlight-color:transparent}
+@media(hover:hover){button:hover:not(:disabled){background:#e3f1ef}}
+button:active:not(:disabled){background:#9fd3cd;transform:scale(.95)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.on{background:#cfe9e6;font-weight:700;border-width:2.5px}
+button:disabled{opacity:.4;cursor:default}
+h1{margin:0 0 10px;font-size:1.6rem;color:#000}
+.item{background:#fff;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+input,select,textarea{width:100%;font:inherit;padding:8px;margin:8px 0;border:1px solid #000;border-radius:8px;background:#fff;color:#000}
+input::placeholder,textarea::placeholder{color:#444}
+small{color:#000}
+a{color:#000}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;700&display=swap" rel="stylesheet">
 </head>
@@ -62,7 +64,7 @@ const MIN_FIRST=3;
 const CATS={work:'কাজ অনুমোদন নিয়ে',money:'টাকা উত্তোলন নিয়ে',bug:'অ্যাপে ত্রুটি',other:'অন্য কিছু'};
 const fdate=a=>a&&a.toDate?a.toDate().toLocaleDateString('bn-BD'):'এইমাত্র';
 const tsec=a=>a&&a.toDate?a.toDate().getTime():Date.now();
-let rpMine=[],rpOpen=[],repCat='work',seen={},seenFor='',fresh=new Set(),sq='',exp={},confirmK='',skipDup=true,busy=false,dels=[],tasks=[],wds=[],reqs=[],logs=[],counts={},stats={earned:0,paid:0},bans=[],isBanned=false,tl=false,ml=false,wl=false;
+let scrollHits=false,rpMine=[],rpOpen=[],repCat='work',seen={},seenFor='',fresh=new Set(),sq='',exp={},confirmK='',skipDup=true,busy=false,dels=[],tasks=[],wds=[],reqs=[],logs=[],counts={},stats={earned:0,paid:0},bans=[],isBanned=false,tl=false,ml=false,wl=false;
 let me=null,admin=false,mine=[],pending=[],tab='কাজ',openTask=null,stops=[];
 const bn=n=>n.toLocaleString('bn-BD');
 const $=id=>document.getElementById(id);
@@ -223,7 +225,7 @@ function draw(){
     rpOpen.slice().sort((a,b)=>tsec(a.at)-tsec(b.at)).forEach(r=>{
       const c=card((CATS[r.cat]||r.cat)+' · '+fdate(r.at));el('p',r.msg,c);el('small',r.email+' · UID: '+r.uid,c);el('br','',c);
       const rp=el('input','',c);rp.placeholder='ইউজারকে উত্তর ('+r.id.slice(0,6)+')';rp.maxLength=300;el('br','',c);
-      el('button','এই UID-এর জমা খুঁজুন',c).onclick=()=>{sq=r.uid.toLowerCase();draw()};
+      el('button','এই UID-এর জমা খুঁজুন',c).onclick=()=>{sq=r.uid.toLowerCase();scrollHits=true;draw()};
       el('button','সমাধান হয়েছে',c).onclick=()=>{const b=db.batch();b.update(db.collection('reports').doc(r.id),{status:'resolved',reply:rp.value.trim()});b.delete(db.collection('rlock').doc(r.uid));b.commit().then(()=>say('সমাধান হিসেবে চিহ্নিত')).catch(dbFail)};
     });
     el('h3','উত্তোলন অনুরোধ',v);
@@ -249,10 +251,14 @@ function draw(){
       }).catch(dbFail);
     });
     el('h3','যাচাই করুন',v);
+    const hitAll=sq?pending.filter(x=>(x.uid+' '+x.id).toLowerCase().includes(sq)):[];
     const sf=card('ইউজার খুঁজুন');
     const si=el('input','',sf);si.placeholder='UID দিয়ে খুঁজুন (অংশ হলেও চলবে)';si.value=sq;
-    el('button','খুঁজুন',sf).onclick=()=>{sq=si.value.trim().toLowerCase();draw()};
+    const doSearch=()=>{sq=si.value.trim().toLowerCase();scrollHits=!!sq;draw()};
+    si.onkeydown=e=>{if(e.key==='Enter')doSearch()};
+    el('button','খুঁজুন',sf).onclick=doSearch;
     el('button','মুছুন',sf).onclick=()=>{si.value='';sq='';draw()};
+    const ss=el('p',sq?'"'+sq+'" দিয়ে খোঁজা হয়েছে: '+bn(hitAll.length)+'টি জমা পাওয়া গেছে'+(hitAll.length?' (নিচে দেখুন)':''):'UID লিখে "খুঁজুন" চাপুন',sf);if(sq&&!hitAll.length)ss.style.color='#c0392b';
     if(!pending.length)el('p','যাচাইয়ের মতো কিছু নেই।',v);
     const dc={};pending.forEach(x=>{(dc[dupKey(x)]=dc[dupKey(x)]||new Set()).add(x.uid)});
     const dn=x=>dc[dupKey(x)].size;
@@ -270,8 +276,8 @@ function draw(){
     };
     const dsort=(a,b)=>(dn(b)>1)-(dn(a)>1)||(dn(a)>1?dupKey(a).localeCompare(dupKey(b)):0);
     if(sq){
-      const hit=pending.filter(x=>(x.uid+' '+x.id).toLowerCase().includes(sq));
-      el('p','খোঁজার ফল: '+bn(hit.length)+'টি জমা (একসাথে অনুমোদন এখন বন্ধ, খোঁজা মুছলে ফিরবে)',v);
+      const hit=hitAll;
+      el('p','খোঁজার ফল: '+bn(hit.length)+'টি জমা (একসাথে অনুমোদন এখন বন্ধ, খোঁজা মুছলে ফিরবে)',v).id='hits';
       hit.sort(dsort).forEach(one);
     }else{
       const groups={};pending.forEach(x=>(groups[x.task]=groups[x.task]||[]).push(x));
@@ -303,6 +309,7 @@ function draw(){
     logs.forEach(l=>{const c=card((actName[l.act]||l.act)+' · '+(l.at&&l.at.toDate?l.at.toDate().toLocaleString('bn-BD'):'এইমাত্র'));el('small','রেফ: '+l.ref,c)});
   }
   if(chosen&&$('method'))$('method').value=chosen;
+  if(scrollHits){scrollHits=false;const h=document.getElementById('hits');if(h)setTimeout(()=>h.scrollIntoView({behavior:'smooth',block:'start'}),50)}
   keep.forEach(([p,val])=>{const x=[...document.querySelectorAll('#view input,#view textarea')].find(y=>y.placeholder===p);if(x&&val)x.value=val});
 }
 firebase.initializeApp({apiKey:"AIzaSyB1AmsSD8SBC4WETK89cDzeDg8zPaHlXNM",authDomain:"earnova-40d7a.firebaseapp.com",projectId:"earnova-40d7a",storageBucket:"earnova-40d7a.firebasestorage.app",messagingSenderId:"489837412510",appId:"1:489837412510:web:1f589e370d9171455dbb8f"});
