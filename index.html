@@ -30,54 +30,164 @@ h1{margin:0 0 10px;font-size:1.6rem;color:#000}
 input,select,textarea{width:100%;font:inherit;padding:8px;margin:8px 0;border:1px solid #000;border-radius:8px;background:#fff;color:#000}
 input::placeholder,textarea::placeholder{color:#444}
 small{color:#000}
+details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff}
+summary{cursor:pointer;font-weight:700;padding:2px 0}
+details[open]{border-color:#000}
+details p{margin:8px 0 2px}
 a{color:#000}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;700&display=swap" rel="stylesheet">
 </head>
 <body>
 <main>
-<h1>Earnova</h1>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:10px"><h1>Earnova</h1><button id="lg" type="button" style="margin-bottom:10px"></button></div>
 <div id="auth" class="item" hidden>
 <input id="em" type="email" placeholder="ইমেইল">
-<input id="pw" type="password" placeholder="পাসওয়ার্ড (অন্তত ৬ অক্ষর)">
-<label style="display:block;margin:8px 0;font-size:.9rem"><input id="ag" type="checkbox" style="width:auto;margin:0 6px 0 0">নতুন অ্যাকাউন্টের জন্য: আমি <a href="privacy.html" target="_blank" rel="noopener" style="color:var(--main)">প্রাইভেসি পলিসি ও শর্তাবলি</a> পড়েছি, আমার বয়স অন্তত ১৮ এবং আমি সম্মত।</label>
+<input id="pw" type="password" placeholder="পাসওয়ার্ড (অন্তত ৮ অক্ষর)">
+<label style="display:block;margin:8px 0;font-size:.9rem"><input id="ag" type="checkbox" style="width:auto;margin:0 6px 0 0"><span id="ag1"></span><a id="ag2" href="privacy.html" target="_blank" rel="noopener" style="color:var(--main)"></a><span id="ag3"></span></label>
+<input id="rc" placeholder="রেফারেল কোড (ঐচ্ছিক, শুধু নতুন অ্যাকাউন্টের জন্য)" maxlength="40" autocomplete="off">
 <button id="in">লগইন</button> <button id="up">নতুন অ্যাকাউন্ট</button> <button id="fp">পাসওয়ার্ড ভুলে গেছি</button>
 </div>
 <div id="vf" class="item" hidden>
-<p>আপনার ইমেইলে যাচাইয়ের লিংক পাঠানো হয়েছে। লিংকে চাপ দিন (স্প্যাম ফোল্ডারও দেখুন), তারপর নিচের বাটনে চাপুন।</p>
+<p id="vfp">আপনার ইমেইলে যাচাইয়ের লিংক পাঠানো হয়েছে। লিংকে চাপ দিন (স্প্যাম ফোল্ডারও দেখুন), তারপর নিচের বাটনে চাপুন।</p>
 <button id="vfok">যাচাই করেছি</button> <button id="vfre">আবার লিংক পাঠান</button> <button id="vfout">লগআউট</button>
 </div>
 <div id="app" hidden>
 <button id="out">লগআউট</button>
-<div class="wallet">আপনার ব্যালেন্স<b id="bal"></b>পরীক্ষামূলক সংস্করণ</div>
+<div class="wallet"><span id="wl1">আপনার ব্যালেন্স</span><b id="bal"></b><span id="wl2">পরীক্ষামূলক সংস্করণ</span></div>
 <nav></nav>
 <div id="view"></div>
 </div>
-<p><a href="privacy.html" style="color:var(--main)">প্রাইভেসি পলিসি ও শর্তাবলি</a></p>
+<p><a id="pv" href="privacy.html" style="color:var(--main)">প্রাইভেসি পলিসি ও শর্তাবলি</a></p>
 <p id="msg" role="status">লোড হচ্ছে…</p>
 </main>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-const MIN_FIRST=3;
-const CATS={work:'কাজ অনুমোদন নিয়ে',money:'টাকা উত্তোলন নিয়ে',bug:'অ্যাপে ত্রুটি',other:'অন্য কিছু'};
-const fdate=a=>a&&a.toDate?a.toDate().toLocaleDateString('bn-BD'):'এইমাত্র';
+let lang='bn';try{const sl=localStorage.getItem('earnova_lang');if(sl==='en'||sl==='bn')lang=sl}catch(e){}
+const L=(b,e)=>lang==='en'?e:b;
+const LOC=()=>lang==='en'?'en-GB':'bn-BD';
+const FAQ_PAY_TIME='সাধারণত ৭২ ঘণ্টার মধ্যে (প্রথম ২৪ ঘণ্টা যাচাইয়ের জন্য রাখা হয়)',FAQ_PAY_TIME_EN='usually within 72 hours (the first 24 hours are kept for verification)';
+const TAB_EN={'কাজ':'Tasks','ইতিহাস':'History','উত্তোলন':'Withdraw','প্রোফাইল':'Profile','সাহায্য':'Help','সমস্যা জানান':'Report a problem','অ্যাডমিন':'Admin'};
+const mname=x=>lang==='en'?({'বিকাশ':'bKash','নগদ':'Nagad'}[x]||x):x;
+function applyStatic(){
+  document.documentElement.lang=lang;
+  const S=(id,b,e)=>{$(id).textContent=L(b,e)},P=(id,b,e)=>{$(id).placeholder=L(b,e)};
+  P('em','ইমেইল','Email');P('pw','পাসওয়ার্ড (অন্তত ৮ অক্ষর)','Password (at least 8 characters)');P('rc','রেফারেল কোড (ঐচ্ছিক, শুধু নতুন অ্যাকাউন্টের জন্য)','Referral code (optional, new accounts only)');
+  S('ag1','নতুন অ্যাকাউন্টের জন্য: আমি ','For new accounts: I have read the ');S('ag2','প্রাইভেসি পলিসি ও শর্তাবলি','Privacy Policy & Terms (Bengali)');S('ag3',' পড়েছি, আমার বয়স অন্তত ১৮ এবং আমি সম্মত।',', I am at least 18 years old and I agree.');
+  S('in','লগইন','Log in');S('up','নতুন অ্যাকাউন্ট','Create account');S('fp','পাসওয়ার্ড ভুলে গেছি','Forgot password');
+  S('vfp','আপনার ইমেইলে যাচাইয়ের লিংক পাঠানো হয়েছে। লিংকে চাপ দিন (স্প্যাম ফোল্ডারও দেখুন), তারপর নিচের বাটনে চাপুন।','A verification link has been sent to your email. Tap the link (also check your spam folder), then tap the button below.');
+  S('vfok','যাচাই করেছি','I have verified');S('vfre','আবার লিংক পাঠান','Resend link');S('vfout','লগআউট','Log out');S('out','লগআউট','Log out');
+  S('wl1','আপনার ব্যালেন্স','Your balance');S('wl2','পরীক্ষামূলক সংস্করণ','Test version');S('pv','প্রাইভেসি পলিসি ও শর্তাবলি','Privacy Policy & Terms (Bengali)');
+  $('lg').textContent=lang==='en'?'বাংলা':'English';$('lg').setAttribute('aria-label',L('Switch to English','বাংলায় বদলান'));
+}
+const HOLD_H=24,DAILY_LIMIT=500;
+let uinfo={},uload={},newUsers=[],uRes=null;
+function uget(uid){
+  if(uinfo[uid]!==undefined)return uinfo[uid];
+  if(!uload[uid]){uload[uid]=1;db.collection('users').doc(uid).get().then(d=>{uinfo[uid]=d.exists?d.data():null}).catch(()=>{uinfo[uid]=null}).finally(()=>draw())}
+  return undefined;
+}
+const ageD=u=>Math.floor((Date.now()-tsec(u.at))/864e5);
+function acct(uid,parent,label){
+  const u=uget(uid),e=el('div','',parent);e.style.fontSize='.9rem';
+  if(u===undefined){e.textContent=(label||'')+'অ্যাকাউন্টের তথ্য আনা হচ্ছে…';return e}
+  if(u===null){e.textContent=(label||'')+'প্রোফাইল নেই (পুরোনো অ্যাকাউন্ট)';return e}
+  const d=ageD(u);e.textContent=(label||'')+u.email+' · খোলা হয়েছে '+(d<1?'আজ':bn(d)+' দিন আগে')+(d<7?' · 🆕 নতুন':'');
+  if(d<7){e.style.color='#c0392b';e.style.fontWeight='700'}
+  return e;
+}
+async function findUser(raw){
+  const t=raw.trim();if(!t)return say('ইমেইল বা UID লিখুন');
+  try{
+    if(/^[A-Za-z0-9]{20,40}$/.test(t)){const d=await db.collection('users').doc(t).get();uRes=[d.exists?{id:d.id,...d.data()}:{id:t,none:true}]}
+    else{const l=t.toLowerCase();const q=await db.collection('users').where('el','>=',l).where('el','<',l+'\uf8ff').limit(20).get();uRes=q.docs.map(d=>({id:d.id,...d.data()}))}
+    say(uRes.length?bn(uRes.length)+'টি অ্যাকাউন্ট পাওয়া গেছে':'কোনো অ্যাকাউন্ট পাওয়া যায়নি (পুরোনো ইউজারের প্রোফাইল নাও থাকতে পারে, UID দিয়ে খুঁজুন)');
+  }catch(e){dbFail(e)}
+  draw();
+}
+let myPayee=null,pl=false;
+const valid11=n=>/^01[3-9][0-9]{8}$/.test(n);
+const MIN_FIRST=3,REF_BONUS=10,REF_CAP=20,REF_MIN_TASKS=3,REF_MIN_DAYS=3;
+let bonusMine=[],refsMine=[],myRef=null,refsOpen=[],refSig={},refBusy={};
+async function exportWds(mode,from,to){
+  const q=mode==='paid'?db.collection('wds').where('status','==','paid'):db.collection('wds');
+  const [ws,lg]=await Promise.all([q.get(),db.collection('logs').where('act','==','wd_paid').get()]);
+  const paidAt={};lg.docs.forEach(d=>{const x=d.data(),t=tsec(x.at);if(!paidAt[x.ref]||t>paidAt[x.ref])paidAt[x.ref]=t});
+  let rows=ws.docs.map(d=>{const w=d.data();return{id:d.id,uid:w.uid,method:w.method,number:w.number,amount:w.amount,status:w.status,t:paidAt[d.id]||0}});
+  if(from||to){const a=from?new Date(from+'T00:00:00').getTime():0,b=to?new Date(to+'T23:59:59.999').getTime():Infinity;rows=rows.filter(r=>r.t&&r.t>=a&&r.t<=b)}
+  rows.sort((x,y)=>x.t-y.t||x.id.localeCompare(y.id));
+  if(!rows.length)return say('এই শর্তে কোনো উত্তোলন পাওয়া যায়নি');
+  {const lb=db.batch();logAct(lb,'csv_export','wds:'+mode+':'+(from||'-')+':'+(to||'-')+':'+rows.length);await lb.commit()}
+  const f=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"',lab={paid:'পাঠানো হয়েছে',pending:'অপেক্ষমাণ',rejected:'বাতিল'};
+  const lines=[['তারিখ ও সময় (পাঠানো)','উত্তোলন আইডি','ইউজার UID','মাধ্যম','নম্বর','টাকা','অবস্থা'].map(f).join(',')];
+  rows.forEach(r=>lines.push([r.t?new Date(r.t).toLocaleString('sv-SE'):'',r.id,r.uid,r.method,'="'+r.number+'"',r.amount,lab[r.status]||r.status].map(f).join(',')));
+  const blob=new Blob(['\uFEFF'+lines.join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='earnova-withdrawals-'+new Date().toISOString().slice(0,10)+'.csv';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  const tot=rows.filter(r=>r.status==='paid').reduce((t,r)=>t+r.amount,0);
+  say('CSV তৈরি হয়েছে: '+bn(rows.length)+'টি সারি, পাঠানো মোট ৳'+bn(tot));
+}
+async function refSignals(r){
+  const col=(n,k,v)=>db.collection(n).where(k,'==',v).get();
+  const [a,b,wa,wb,rs,bo,ba,bb]=await Promise.all([col('subs','uid',r.by),col('subs','uid',r.id),col('wds','uid',r.by),col('wds','uid',r.id),col('refs','by',r.by),col('bonus','uid',r.by),db.collection('banned').doc(r.by).get(),db.collection('banned').doc(r.id).get()]);
+  const A=a.docs.map(d=>d.data()),B=b.docs.map(d=>d.data());
+  const ansA=new Set(A.map(x=>x.task+'|'+normAns(x.answer))),numA=new Set(wa.docs.map(d=>d.data().number));
+  const day=Math.floor(tsec(r.at)/864e5);
+  return {t:Date.now(),okA:A.filter(x=>x.status==='approved').length,okB:B.filter(x=>x.status==='approved').length,
+    sameAns:B.filter(x=>ansA.has(x.task+'|'+normAns(x.answer))).length,sameNum:wb.docs.filter(d=>numA.has(d.data().number)).length,
+    sameDay:rs.docs.filter(d=>Math.floor(tsec(d.data().at)/864e5)===day).length,given:bo.docs.length,age:Math.floor((Date.now()-tsec(r.at))/864e5),banned:ba.exists||bb.exists};
+}
+async function copyText(t,btn){
+  const old=btn.textContent;let ok=false;
+  try{await navigator.clipboard.writeText(t);ok=true}catch(e){
+    try{const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.append(ta);ta.focus();ta.select();ok=document.execCommand('copy');ta.remove()}catch(e2){}
+  }
+  if(ok){btn.textContent=L('✓ কপি হয়েছে','✓ Copied');setTimeout(()=>{if(btn.isConnected)btn.textContent=old},1500);say(L('কপি হয়েছে: ','Copied: ')+t)}
+  else say(L('কপি করা যায়নি। নম্বরটি চেপে ধরে নিজে কপি করুন','Could not copy. Press and hold the text to copy it yourself'))
+}
+const CATS={work:'কাজ অনুমোদন নিয়ে',money:'টাকা উত্তোলন নিয়ে',bug:'অ্যাপে ত্রুটি',other:'অন্য কিছু'},CATS_EN={work:'About task approval',money:'About withdrawals',bug:'App error',other:'Something else'};
+const catName=k=>lang==='en'?(CATS_EN[k]||k):(CATS[k]||k);
+const fdate=a=>a&&a.toDate?a.toDate().toLocaleDateString(LOC()):L('এইমাত্র','just now');
 const tsec=a=>a&&a.toDate?a.toDate().getTime():Date.now();
 let scrollHits=false,rpMine=[],rpOpen=[],repCat='work',seen={},seenFor='',fresh=new Set(),sq='',exp={},confirmK='',skipDup=true,busy=false,dels=[],tasks=[],wds=[],reqs=[],logs=[],counts={},stats={earned:0,paid:0},bans=[],isBanned=false,tl=false,ml=false,wl=false;
 let me=null,admin=false,mine=[],pending=[],tab='কাজ',openTask=null,stops=[];
-const bn=n=>n.toLocaleString('bn-BD');
+const TCATS={survey:'সার্ভে',data:'ডেটা এন্ট্রি',write:'লেখা ও অনুবাদ',tag:'ট্যাগ ও শ্রেণিবিন্যাস',other:'অন্যান্য'};
+let newCat='other',tedit={},tq=null,tLogs=null,dashDay=-1,dashStops=[],wdAmt={};
+const eod=s=>new Date(s+'T23:59:59.999').getTime();
+const dstr=ms=>new Date(ms).toLocaleDateString('sv-SE');
+const dfull=ms=>new Date(ms).toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'});
+const isToday=ms=>new Date(ms).toDateString()===new Date().toDateString();
+const dueTxt=ms=>isToday(ms)?L('আজই শেষ','Last day today'):L('শেষ তারিখ: ','Deadline: ')+dfull(ms);
+const TCATS_EN={survey:'Survey',data:'Data entry',write:'Writing & translation',tag:'Tagging & classification',other:'Other'};
+const tcat=k=>lang==='en'?(TCATS_EN[k]||k):(TCATS[k]||k);
+const tcatOf=t=>TCATS[t.cat]?t.cat:'other';
+let fCat='',fSort='new',fFree=false,fHide=false,logF='all';
+const isOpen=t=>t.active&&!(t.due&&Date.now()>t.due);
+function loadPaid(){
+  const need=[...new Set(tLogs.filter(l=>l.act==='wd_paid'&&wdAmt[l.ref]===undefined).map(l=>l.ref))];
+  need.forEach(id=>{wdAmt[id]=null;db.collection('wds').doc(id).get().then(d=>{wdAmt[id]=d.exists?(d.data().amount||0):0}).catch(()=>{wdAmt[id]=false}).finally(draw)});
+}
+function watchToday(){
+  const day=Math.floor(Date.now()/864e5);if(day===dashDay)return;
+  dashStops.forEach(f=>f());dashStops=[];dashDay=day;tq=null;tLogs=null;
+  dashStops.push(db.collection('quota').where('d','==',day).onSnapshot(q=>{tq=q.docs.reduce((t,d)=>t+(d.data().n||0),0);draw()},()=>{tq=-1;draw()}));
+  dashStops.push(db.collection('logs').where('at','>=',new Date(day*864e5)).orderBy('at').limit(2000).onSnapshot(q=>{tLogs=q.docs.map(d=>d.data());loadPaid();draw()},()=>{tLogs=-1;draw()}));
+}
+const bn=n=>n.toLocaleString(lang==='en'?'en-US':'bn-BD');
 const $=id=>document.getElementById(id);
 function el(t,text,p){const e=document.createElement(t);e.textContent=text||'';p&&p.append(e);return e}
 function say(t){$('msg').textContent=t}
-const dbFail=e=>say('ডেটাবেসে সমস্যা ('+e.code+')');
+const dbFail=e=>say(L('ডেটাবেসে সমস্যা (','Database problem (')+e.code+')');
 const logAct=(b,act,ref,to)=>b.set(db.collection('logs').doc(),{by:me.uid,act,ref,to:to||'',at:firebase.firestore.FieldValue.serverTimestamp()});
-const actName={sub_approved:'কাজ অনুমোদন',sub_rejected:'কাজ বাতিল',wd_paid:'টাকা পাঠানো',wd_rejected:'উত্তোলন বাতিল',task_add:'নতুন কাজ যোগ',task_on:'কাজ চালু',task_off:'কাজ বন্ধ',user_ban:'ইউজার স্থগিত',user_unban:'স্থগিত তোলা',data_delete:'ইউজারের তথ্য মোছা'};
+const actName={sub_approved:'কাজ অনুমোদন',sub_rejected:'কাজ বাতিল',wd_paid:'টাকা পাঠানো',wd_rejected:'উত্তোলন বাতিল',task_add:'নতুন কাজ যোগ',task_on:'কাজ চালু',task_off:'কাজ বন্ধ',task_edit:'কাজের ক্যাটাগরি/তারিখ বদল',bonus_given:'রেফারেল বোনাস দেওয়া',ref_rejected:'রেফারেল বাতিল',csv_export:'CSV নামানো',user_ban:'ইউজার স্থগিত',user_unban:'স্থগিত তোলা',data_delete:'ইউজারের তথ্য মোছা'};
 function card(title){const c=el('div','',$('view'));c.className='item';el('div',title,c);return c}
-function draw(){
+function draw(){const ui=lang;if(tab==='অ্যাডমিন')lang='bn';try{drawInner()}finally{lang=ui}}
+function drawInner(){
   const chosen=$('method')&&$('method').value;
-  const keep=[...document.querySelectorAll('#view input,#view textarea')].map(x=>[x.placeholder,x.value]);
-  const ok=mine.filter(x=>x.status==='approved'),total=ok.reduce((t,x)=>t+x.pay,0);
+  const keep=[...document.querySelectorAll('#view input,#view textarea')].filter(x=>x.type!=='checkbox').map(x=>[x.placeholder,x.value]);
+  const ok=mine.filter(x=>x.status==='approved'),total=ok.reduce((t,x)=>t+x.pay,0)+bonusMine.reduce((t,x)=>t+(x.amount||0),0);
   const used=wds.filter(w=>w.status!=='rejected').reduce((t,w)=>t+w.amount,0),bal=total-used;
   $('bal').textContent=ml&&wl?'৳'+bn(bal):'…';
   const nav=document.querySelector('nav'),v=$('view');nav.textContent='';v.textContent='';
@@ -87,107 +197,255 @@ function draw(){
   const unseen=ml?mine.filter(x=>x.status!=='pending'&&seen[x.id]!==x.status):[];
   if(tab==='ইতিহাস'&&unseen.length){unseen.forEach(x=>{fresh.add(x.id);seen[x.id]=x.status});try{localStorage.setItem(sk,JSON.stringify(seen))}catch(e){}}
   const badgeN=tab==='ইতিহাস'?0:unseen.length;
-  ['কাজ','ইতিহাস','উত্তোলন','প্রোফাইল','সমস্যা জানান'].concat(admin?['অ্যাডমিন']:[]).forEach(n=>{const b=el('button',n,nav);b.className=n===tab?'on':'';
-    if(n==='অ্যাডমিন'&&rpOpen.length){const sp=el('span',bn(rpOpen.length),b);sp.style.cssText='background:#c0392b;color:#fff;border-radius:10px;padding:0 6px;margin-left:6px;font-size:.75rem';sp.setAttribute('aria-label',bn(rpOpen.length)+'টি খোলা অভিযোগ')}
-    if(n==='ইতিহাস'&&badgeN>0){const sp=el('span',bn(badgeN),b);sp.style.cssText='background:#c0392b;color:#fff;border-radius:10px;padding:0 6px;margin-left:6px;font-size:.75rem';sp.setAttribute('aria-label',bn(badgeN)+'টি নতুন খবর')}b.onclick=()=>{if(n!=='ইতিহাস')fresh=new Set();tab=n;openTask=null;say('');draw()}});
-  if(isBanned)el('p','⚠ আপনার অ্যাকাউন্ট স্থগিত করা হয়েছে। নতুন কাজ জমা ও উত্তোলন বন্ধ। সহায়তা: sakiburrahman160@gmail.com',v).style.color='#c0392b';
-  if(tab==='কাজ'&&!isBanned&&!tl)el('p','লোড হচ্ছে…',v);
-  else if(tab==='কাজ'&&!isBanned&&!tasks.some(t=>t.active))el('p','এখন কোনো কাজ নেই।',v);
-  if(tab==='কাজ'&&!isBanned)tasks.filter(t=>t.active).forEach(({id:i,title:q,pay,max})=>{
-    if(openTask!==null&&openTask!==i)return;
-    const taken=counts[i]||0,c=card(q);el('small','পারিশ্রমিক ৳'+bn(pay)+(max?' · বাকি '+bn(Math.max(max-taken,0))+' জন':''),c);
-    const old=mine.find(x=>x.task===i);
-    if(old&&old.status!=='rejected'){el('div','জমা হয়েছে',c);return}
-    if(old&&old.reason)el('div','আগের জমা বাতিলের কারণ: '+old.reason,c);
-    if(max&&taken>=max){el('div','সীমা পূর্ণ',c);return}
-    el('br','',c);
-    if(openTask===null){el('button','বিস্তারিত দেখুন',c).onclick=()=>{openTask=i;draw()};return}
-    el('p','সঠিক ও নিজের উত্তর দিন। অনুমোদন হলে টাকা যোগ হবে।',c);
-    const inp=el('input','',c);inp.placeholder='আপনার উত্তর';inp.maxLength=500;
-    el('button','জমা দিন',c).onclick=()=>{
-      const answer=inp.value.trim();if(!answer)return say('আগে উত্তর লিখুন');
-      openTask=null;
-      const sr=db.collection('subs').doc(me.uid+'_'+i),qr=db.collection('quota').doc(me.uid),day=Math.floor(Date.now()/864e5);
-      const cr=db.collection('tcount').doc(i);
-      db.runTransaction(async t=>{
-        const [s,ex,tc]=await Promise.all([t.get(qr),t.get(sr),t.get(cr)]),n=s.exists&&s.data().d===day?s.data().n+1:1;
-        if(n>20)throw {code:'limit'};
-        const c0=tc.exists?tc.data().n:0;if(max&&c0>=max)throw {code:'full'};t.set(cr,{n:c0+1});
-        t.set(qr,{d:day,n});
-        t.set(sr,{uid:me.uid,task:i,title:q,pay,answer,status:'pending'});
-      }).then(()=>say('জমা হয়েছে')).catch(e=>e&&e.code==='limit'?say('আজকের সীমা (২০টি জমা) শেষ। কাল আবার চেষ্টা করুন'):e&&e.code==='full'?say('দুঃখিত, এই কাজের সীমা পূর্ণ হয়ে গেছে'):dbFail(e));
-    };
-    el('button','ফিরে যান',c).onclick=()=>{openTask=null;draw()};
-  });
+  ['কাজ','ইতিহাস','উত্তোলন','প্রোফাইল','সাহায্য','সমস্যা জানান'].concat(admin?['অ্যাডমিন']:[]).forEach(n=>{const b=el('button',lang==='en'?TAB_EN[n]:n,nav);b.className=n===tab?'on':'';
+    if(n==='অ্যাডমিন'&&rpOpen.length){const sp=el('span',bn(rpOpen.length),b);sp.style.cssText='background:#c0392b;color:#fff;border-radius:10px;padding:0 6px;margin-left:6px;font-size:.75rem';sp.setAttribute('aria-label',L(bn(rpOpen.length)+'টি খোলা অভিযোগ',bn(rpOpen.length)+' open reports'))}
+    if(n==='ইতিহাস'&&badgeN>0){const sp=el('span',bn(badgeN),b);sp.style.cssText='background:#c0392b;color:#fff;border-radius:10px;padding:0 6px;margin-left:6px;font-size:.75rem';sp.setAttribute('aria-label',L(bn(badgeN)+'টি নতুন খবর',bn(badgeN)+' new updates'))}b.onclick=()=>{if(n!=='ইতিহাস')fresh=new Set();tab=n;openTask=null;say('');draw()}});
+  if(isBanned)el('p',L('⚠ আপনার অ্যাকাউন্ট স্থগিত করা হয়েছে। নতুন কাজ জমা ও উত্তোলন বন্ধ। সহায়তা: sakiburrahman160@gmail.com','⚠ Your account has been suspended. New submissions and withdrawals are disabled. Support: sakiburrahman160@gmail.com'),v).style.color='#c0392b';
+  if(tab==='কাজ'&&!isBanned&&!tl)el('p',L('লোড হচ্ছে…','Loading…'),v);
+  else if(tab==='কাজ'&&!isBanned&&!tasks.some(isOpen))el('p',L('এখন কোনো কাজ নেই।','No tasks right now.'),v);
+  if(tab==='কাজ'&&!isBanned){
+    const open=tasks.filter(isOpen),cmp=(x,y)=>x===y?0:x<y?-1:1;
+    const subbed=t=>mine.some(x=>x.task===t.id&&x.status!=='rejected');
+    const left=t=>t.max?Math.max(t.max-(counts[t.id]||0),0):Infinity;
+    let list=open;
+    if(openTask!==null)list=open.filter(t=>t.id===openTask);
+    else if(open.length){
+      const fc=card(L('কাজ বাছাই','Filter tasks'));
+      const cats=[...new Set(open.map(tcatOf))];
+      if(fCat&&!cats.includes(fCat))fCat='';
+      const cs=el('select','',fc);[['',L('সব ক্যাটাগরি','All categories')]].concat(cats.map(k=>[k,tcat(k)])).forEach(([k,n])=>{const o=el('option',n,cs);o.value=k});cs.value=fCat;cs.onchange=()=>{fCat=cs.value;draw()};
+      const so=el('select','',fc);[['new',L('ডিফল্ট ক্রম','Default order')],['pay',L('পারিশ্রমিক বেশি আগে','Highest pay first')],['due',L('শেষ তারিখ কাছে আগে','Deadline soonest first')],['slots',L('বাকি স্লট কম আগে','Fewest slots left first')]].forEach(([k,n])=>{const o=el('option',n,so);o.value=k});so.value=fSort;so.onchange=()=>{fSort=so.value;draw()};
+      const cb=(label,get,set)=>{const lb=el('label','',fc);lb.style.cssText='display:block;margin:6px 0;font-size:.9rem';const ck=el('input','',lb);ck.type='checkbox';ck.checked=get();ck.style.cssText='width:auto;margin:0 6px 0 0';ck.onchange=()=>{set(ck.checked);draw()};lb.append(label)};
+      cb(L('শুধু স্লট খালি আছে এমন কাজ','Only tasks with open slots'),()=>fFree,x=>{fFree=x});
+      cb(L('আমি জমা দিয়েছি এমন কাজ লুকান','Hide tasks I already submitted'),()=>fHide,x=>{fHide=x});
+      list=open.filter(t=>(!fCat||tcatOf(t)===fCat)&&(!fFree||left(t)>0)&&(!fHide||!subbed(t)));
+      if(fSort==='pay')list=list.slice().sort((a,b)=>cmp(b.pay,a.pay));
+      else if(fSort==='due')list=list.slice().sort((a,b)=>cmp(a.due||Infinity,b.due||Infinity));
+      else if(fSort==='slots')list=list.slice().sort((a,b)=>cmp(left(a),left(b)));
+      el('small',L(bn(list.length)+'টি কাজ দেখানো হচ্ছে (মোট '+bn(open.length)+'টি)','Showing '+bn(list.length)+' of '+bn(open.length)+' tasks'),fc);
+      if(!list.length){el('br','',fc);el('div',L('এই বাছাইয়ে কোনো কাজ মেলেনি।','No tasks match these filters.'),fc);el('button',L('বাছাই মুছুন','Clear filters'),fc).onclick=()=>{fCat='';fSort='new';fFree=false;fHide=false;draw()}}
+    }
+    list.forEach(t=>{
+      const i=t.id,q=t.title,pay=t.pay,max=t.max,cat=t.cat,due=t.due;
+      const taken=counts[i]||0,rem=max?Math.max(max-taken,0):0,c=card(q);
+      el('small',L('পারিশ্রমিক ৳','Pay ৳')+bn(pay),c);
+      if(max){
+        const bar=el('div','',c);bar.style.cssText='height:8px;border:1px solid #000;border-radius:6px;margin:6px 0 2px;overflow:hidden';
+        bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(max));bar.setAttribute('aria-valuenow',String(Math.min(taken,max)));
+        const fill=el('div','',bar);fill.style.cssText='height:100%;background:var(--accent);width:'+Math.min(100,Math.round(taken/max*100))+'%';
+        const low=rem>0&&(rem<=3||rem<=max*0.2);
+        const st=el('small',rem===0?L('সীমা পূর্ণ','Full'):low?L('⚠ মাত্র '+bn(rem)+'টি স্লট বাকি','⚠ Only '+bn(rem)+(rem===1?' slot':' slots')+' left'):L('বাকি '+bn(rem)+'/'+bn(max)+' জন','Slots left: '+bn(rem)+'/'+bn(max)),c);
+        st.style.cssText=low||rem===0?'display:block;color:#c0392b;font-weight:700':'display:block';
+      }
+      if(TCATS[cat]||due){el('br','',c);const mt=el('small',[TCATS[cat]&&tcat(cat),due&&dueTxt(due)].filter(Boolean).join(' · '),c);if(due&&isToday(due))mt.style.cssText='color:#c0392b;font-weight:700'}
+      const old=mine.find(x=>x.task===i);
+      if(old&&old.status!=='rejected'){el('div',L('জমা হয়েছে','Submitted'),c);return}
+      if(old&&old.reason)el('div',L('আগের জমা বাতিলের কারণ: ','Reason your earlier submission was rejected: ')+old.reason,c);
+      if(max&&taken>=max)return;
+      el('br','',c);
+      if(openTask===null){el('button',L('বিস্তারিত দেখুন','View details'),c).onclick=()=>{openTask=i;draw()};return}
+      el('p',L('সঠিক ও নিজের উত্তর দিন। অনুমোদন হলে টাকা যোগ হবে।','Give your own correct answer. The money is added once it is approved.'),c);
+      const inp=el('input','',c);inp.placeholder=L('আপনার উত্তর','Your answer');inp.maxLength=500;
+      el('button',L('জমা দিন','Submit'),c).onclick=()=>{
+        const answer=inp.value.trim();if(!answer)return say(L('আগে উত্তর লিখুন','Write your answer first'));
+        if(due&&Date.now()>due)return say(L('দুঃখিত, এই কাজের শেষ তারিখ পেরিয়ে গেছে','Sorry, the deadline for this task has passed'));
+        openTask=null;
+        const sr=db.collection('subs').doc(me.uid+'_'+i),qr=db.collection('quota').doc(me.uid),day=Math.floor(Date.now()/864e5);
+        const cr=db.collection('tcount').doc(i);
+        db.runTransaction(async t2=>{
+          const [s,ex,tc]=await Promise.all([t2.get(qr),t2.get(sr),t2.get(cr)]),n=s.exists&&s.data().d===day?s.data().n+1:1;
+          if(n>20)throw {code:'limit'};
+          const c0=tc.exists?tc.data().n:0;if(max&&c0>=max)throw {code:'full'};t2.set(cr,{n:c0+1});
+          t2.set(qr,{d:day,n});
+          t2.set(sr,{uid:me.uid,task:i,title:q,pay,answer,status:'pending'});
+        }).then(()=>say(L('জমা হয়েছে','Submitted'))).catch(e=>e&&e.code==='limit'?say(L('আজকের সীমা (২০টি জমা) শেষ। কাল আবার চেষ্টা করুন','You have reached today\'s limit (20 submissions). Try again tomorrow')):e&&e.code==='full'?say(L('দুঃখিত, এই কাজের সীমা পূর্ণ হয়ে গেছে','Sorry, this task has reached its limit')):dbFail(e));
+      };
+      el('button',L('ফিরে যান','Back'),c).onclick=()=>{openTask=null;draw()};
+    });
+  }
   if(tab==='ইতিহাস'){
-    if(!ml)el('p','লোড হচ্ছে…',v);else if(!mine.length)el('p','এখনো কোনো কাজ জমা দেননি।',v);
-    mine.forEach(x=>{const c=card(x.title);if(fresh.has(x.id)){const nw=el('div','● নতুন',c);nw.style.cssText='color:#c0392b;font-weight:700'}el('small','উত্তর: '+x.answer,c);el('div',{approved:'অনুমোদিত',rejected:'বাতিল',pending:'যাচাই চলছে'}[x.status],c);if(x.status==='rejected'&&x.reason)el('small','কারণ: '+x.reason,c)});
+    if(!ml)el('p',L('লোড হচ্ছে…','Loading…'),v);else if(!mine.length)el('p',L('এখনো কোনো কাজ জমা দেননি।','You have not submitted any tasks yet.'),v);
+    mine.forEach(x=>{const c=card(x.title);if(fresh.has(x.id)){const nw=el('div',L('● নতুন','● New'),c);nw.style.cssText='color:#c0392b;font-weight:700'}el('small',L('উত্তর: ','Answer: ')+x.answer,c);el('div',{approved:L('অনুমোদিত','Approved'),rejected:L('বাতিল','Rejected'),pending:L('যাচাই চলছে','Under review')}[x.status],c);if(x.status==='rejected'&&x.reason)el('small',L('কারণ: ','Reason: ')+x.reason,c)});
   }
   if(tab==='উত্তোলন'){
     const okN=mine.filter(x=>x.status==='approved').length,firstOk=wds.some(w=>w.status==='paid')||okN>=MIN_FIRST;
-    if(ml&&wl&&!firstOk){const nc=card('প্রথম উত্তোলনের শর্ত');nc.style.borderLeftColor='#c0392b';el('small','প্রথমবার টাকা তুলতে অন্তত '+bn(MIN_FIRST)+'টি অনুমোদিত কাজ লাগবে। এখন অনুমোদিত: '+bn(okN)+'টি। আরও '+bn(MIN_FIRST-okN)+'টি কাজ অনুমোদিত হলে অনুরোধ করতে পারবেন।',nc)}
-    const f=card('সর্বনিম্ন উত্তোলন ৳৫০');el('small','অনুরোধের পর সাধারণত ৭২ ঘণ্টার মধ্যে টাকা পাঠানো হয়।',f);
-    const m=el('select','',f);m.id='method';['বিকাশ','নগদ'].forEach(n=>el('option',n,m));
-    const num=el('input','',f);num.placeholder='মোবাইল নম্বর (১১ সংখ্যা)';num.inputMode='numeric';
-    const am=el('input','',f);am.placeholder='টাকার পরিমাণ';am.inputMode='numeric';
-    try{const sv=JSON.parse(localStorage.getItem('earnova_wd_'+me.uid)||'null');if(sv){if(!chosen)m.value=sv.m;num.value=sv.n}}catch(e){}
-    el('button','অনুরোধ পাঠান',f).onclick=()=>{
-      if(isBanned)return say('অ্যাকাউন্ট স্থগিত থাকায় উত্তোলন বন্ধ');
+    if(ml&&wl&&!firstOk){const nc=card(L('প্রথম উত্তোলনের শর্ত','First withdrawal requirement'));nc.style.borderLeftColor='#c0392b';el('small',L('প্রথমবার টাকা তুলতে অন্তত '+bn(MIN_FIRST)+'টি অনুমোদিত কাজ লাগবে। এখন অনুমোদিত: '+bn(okN)+'টি। আরও '+bn(MIN_FIRST-okN)+'টি কাজ অনুমোদিত হলে অনুরোধ করতে পারবেন।','To withdraw for the first time you need at least '+bn(MIN_FIRST)+' approved tasks. Approved now: '+bn(okN)+'. Once '+bn(MIN_FIRST-okN)+' more are approved you can send a request.'),nc)}
+    const used24=wds.filter(w=>w.status!=='rejected'&&w.at&&tsec(w.at)>Date.now()-864e5).reduce((t,w)=>t+w.amount,0),rem24=Math.max(0,DAILY_LIMIT-used24);
+    const f=card(L('সর্বনিম্ন উত্তোলন ৳৫০','Minimum withdrawal ৳50'));el('small',L('অনুরোধের পর প্রথম '+bn(HOLD_H)+' ঘণ্টা যাচাইয়ের জন্য রাখা হয়, তারপর সাধারণত ৭২ ঘণ্টার মধ্যে টাকা পাঠানো হয়।','After you send a request, the first '+bn(HOLD_H)+' hours are kept for verification; the money is then usually sent within 72 hours.'),f);el('br','',f);
+    el('small',L('২৪ ঘণ্টায় সর্বোচ্চ ৳'+bn(DAILY_LIMIT)+' তোলা যায়। এখন বাকি: ৳'+bn(rem24),'You can withdraw up to ৳'+bn(DAILY_LIMIT)+' in 24 hours. Remaining now: ৳'+bn(rem24)),f);
+    const m=el('select','',f);m.id='method';[['বিকাশ','bKash'],['নগদ','Nagad']].forEach(([bv,ev])=>{const o=el('option',L(bv,ev),m);o.value=bv});
+    const num=el('input','',f),num2=el('input','',f);
+    num.placeholder=L('মোবাইল নম্বর (১১ সংখ্যা)','Mobile number (11 digits)');num.inputMode='numeric';num2.placeholder=L('নম্বরটি আবার লিখুন','Re-enter the number');num2.inputMode='numeric';
+    if(myPayee){num.hidden=num2.hidden=true;const pn=el('div',L('পেআউট নম্বর: ','Payout number: ')+myPayee.number,f);pn.style.cssText='font-weight:700;margin:6px 0';el('small',L('এই নম্বর নির্ধারিত। বদলাতে "সমস্যা জানান" ট্যাবে লিখুন।','This number is fixed. To change it, write in the "Report a problem" tab.'),f);el('br','',f)}
+    else{const wn=el('small',L('প্রথম উত্তোলনে দেওয়া নম্বরটিই আপনার স্থায়ী পেআউট নম্বর হবে এবং অন্য কোনো অ্যাকাউন্টে ব্যবহার করা যাবে না। নম্বরটি ভালো করে মিলিয়ে নিন।','The number you give in your first withdrawal becomes your permanent payout number and cannot be used on any other account. Please double-check it.'),f);wn.style.color='#c0392b'}
+    const am=el('input','',f);am.placeholder=L('টাকার পরিমাণ','Amount');am.inputMode='numeric';
+    try{const sv=JSON.parse(localStorage.getItem('earnova_wd_'+me.uid)||'null');if(sv){if(!chosen)m.value=sv.m;if(!myPayee&&!num.value)num.value=sv.n}}catch(e){}
+    el('button',L('অনুরোধ পাঠান','Send request'),f).onclick=()=>{
+      if(isBanned)return say(L('অ্যাকাউন্ট স্থগিত থাকায় উত্তোলন বন্ধ','Withdrawals are disabled while your account is suspended'));
       const en=t=>t.replace(/[০-৯]/g,c=>'০১২৩৪৫৬৭৮৯'.indexOf(c)).replace(/[\s-]/g,'');
-      let number=en(num.value);if(/^\+?8801[0-9]{9}$/.test(number))number=number.replace(/^\+?88/,'');
+      const norm=t=>{let n=en(t);if(/^\+?8801[0-9]{9}$/.test(n))n=n.replace(/^\+?88/,'');return n};
+      let number=myPayee?myPayee.number:norm(num.value);
       const amount=Number(en(am.value));
-      if(!/^01[3-9][0-9]{8}$/.test(number))return say('সঠিক ১১ সংখ্যার নম্বর দিন (ইংরেজি সংখ্যায়)');
-      if(!(ml&&wl))return say('লোড হচ্ছে, একটু অপেক্ষা করুন');
-      if(!firstOk)return say('প্রথম উত্তোলনের জন্য অন্তত '+bn(MIN_FIRST)+'টি অনুমোদিত কাজ লাগবে (আছে '+bn(okN)+'টি)');
-      if(!Number.isInteger(amount)||amount<50||amount>bal)return say('পরিমাণ অন্তত ৳৫০ এবং ব্যালেন্সের মধ্যে হতে হবে');
-      if(wds.some(w=>w.status==='pending'))return say('আগের অনুরোধটি শেষ না হওয়া পর্যন্ত নতুন অনুরোধ করা যাবে না');
+      if(!valid11(number))return say(L('সঠিক ১১ সংখ্যার নম্বর দিন (ইংরেজি সংখ্যায়)','Enter a valid 11-digit number (in English digits)'));
+      if(!myPayee&&norm(num2.value)!==number)return say(L('দুই ঘরের নম্বর মিলছে না, আবার লিখুন','The two numbers do not match, please re-enter'));
+      if(!(ml&&wl&&pl))return say(L('লোড হচ্ছে, একটু অপেক্ষা করুন','Loading, please wait a moment'));
+      if(!firstOk)return say(L('প্রথম উত্তোলনের জন্য অন্তত '+bn(MIN_FIRST)+'টি অনুমোদিত কাজ লাগবে (আছে '+bn(okN)+'টি)','You need at least '+bn(MIN_FIRST)+' approved tasks for your first withdrawal (you have '+bn(okN)+')'));
+      if(!Number.isInteger(amount)||amount<50||amount>bal)return say(L('পরিমাণ অন্তত ৳৫০ এবং ব্যালেন্সের মধ্যে হতে হবে','The amount must be at least ৳50 and within your balance'));
+      if(amount>rem24)return say(L('২৪ ঘণ্টার সীমা ৳'+bn(DAILY_LIMIT)+'। এখন সর্বোচ্চ ৳'+bn(rem24)+' তোলা যাবে','The 24-hour limit is ৳'+bn(DAILY_LIMIT)+'. You can withdraw at most ৳'+bn(rem24)+' now'));
+      if(wds.some(w=>w.status==='pending'))return say(L('আগের অনুরোধটি শেষ না হওয়া পর্যন্ত নতুন অনুরোধ করা যাবে না','You cannot send a new request until the previous one is finished'));
       am.value='';
       try{localStorage.setItem('earnova_wd_'+me.uid,JSON.stringify({m:m.value,n:number}))}catch(e){}
       const ref=db.collection('wds').doc(),b=db.batch();
       b.set(db.collection('wlock').doc(me.uid),{uid:me.uid,wid:ref.id});
-      b.set(ref,{uid:me.uid,method:m.value,number,amount,status:'pending'});
-      b.commit().then(()=>say('অনুরোধ জমা হয়েছে')).catch(dbFail);
+      const T=firebase.firestore.FieldValue.serverTimestamp();
+      if(!myPayee){b.set(db.collection('payee').doc(me.uid),{number,at:T});b.set(db.collection('numbers').doc(number),{uid:me.uid})}
+      b.set(ref,{uid:me.uid,method:m.value,number,amount,status:'pending',at:T});
+      b.commit().then(()=>say(L('অনুরোধ জমা হয়েছে','Request submitted'))).catch(e=>say(e.code==='permission-denied'?L('অনুরোধ নেওয়া যায়নি। নম্বরটি অন্য অ্যাকাউন্টে ব্যবহৃত হয়ে থাকতে পারে, বা সীমার শর্ত মেলেনি। সমস্যা হলে "সমস্যা জানান"-এ লিখুন।','The request could not be accepted. The number may already be used on another account, or a limit condition was not met. If you need help, write in "Report a problem".'):L('ডেটাবেসে সমস্যা (','Database problem (')+e.code+')'));
     };
-    wds.forEach(w=>card('৳'+bn(w.amount)+' · '+w.method+' · '+{pending:'অপেক্ষমাণ',paid:'পাঠানো হয়েছে',rejected:'বাতিল'}[w.status]));
+    wds.slice().sort((a,b)=>tsec(b.at)-tsec(a.at)).forEach(w=>card('৳'+bn(w.amount)+' · '+mname(w.method)+' · '+{pending:L('অপেক্ষমাণ','Pending'),paid:L('পাঠানো হয়েছে','Sent'),rejected:L('বাতিল','Rejected')}[w.status]+(w.at?' · '+fdate(w.at):'')));
+  }
+  if(tab==='সাহায্য'){
+    const faq=[
+      [L('কীভাবে আয় হয়?','How do I earn?'),L('"কাজ" ট্যাবে একটি কাজ বেছে "বিস্তারিত দেখুন" চাপুন, নিয়ম পড়ে নিজের সঠিক উত্তর জমা দিন। অ্যাডমিন যাচাই করে অনুমোদন দিলে কাজের পারিশ্রমিক ব্যালেন্সে যোগ হয়। বন্ধুকে রেফার করেও বোনাস পাওয়া যায়, নিয়ম "প্রোফাইল" ট্যাবে আছে।','Open the "Tasks" tab, pick a task, tap "View details", read the rules and submit your own correct answer. When the admin verifies and approves it, the task\'s pay is added to your balance. You can also earn a bonus by referring a friend; the rules are in the "Profile" tab.')],
+      [L('কত সময়ে টাকা আসে?','How long until I get paid?'),L('"উত্তোলন" ট্যাবে বিকাশ বা নগদ নম্বর ও টাকার পরিমাণ দিয়ে অনুরোধ পাঠান (সর্বনিম্ন ৳৫০)। অ্যাডমিন যাচাই করে '+FAQ_PAY_TIME+' পাঠিয়ে দেন। অবস্থা ওই ট্যাবেই দেখা যায়। প্রথমবার তুলতে অন্তত '+bn(MIN_FIRST)+'টি অনুমোদিত কাজ লাগে।','In the "Withdraw" tab, send a request with your bKash or Nagad number and an amount (minimum ৳50). The admin verifies it and sends the money '+FAQ_PAY_TIME_EN+'. You can see the status in the same tab. For your first withdrawal you need at least '+bn(MIN_FIRST)+' approved tasks.')],
+      [L('আমার কাজ কেন বাতিল হয়?','Why was my task rejected?'),L('সাধারণ কারণ: ভুল বা অসম্পূর্ণ উত্তর, অন্যের উত্তর নকল বা কপি করা, একই ব্যক্তির একাধিক অ্যাকাউন্ট, কাজের নিয়ম না মানা। কারণ লেখা থাকলে "ইতিহাস" ট্যাবে বাতিল হওয়া কাজের নিচে দেখা যায়। বাতিল কাজ ঠিক করে আবার জমা দেওয়া যায়।','Common reasons: wrong or incomplete answers, copying someone else\'s answer, one person with several accounts, or not following the task rules. If a reason was written, you can see it under the rejected task in the "History" tab. You can fix a rejected task and submit it again.')],
+      [L('ব্যালেন্স কম দেখাচ্ছে কেন?','Why does my balance look low?'),L('শুধু অনুমোদিত কাজ ও বোনাস ব্যালেন্সে গোনা হয়। "যাচাই চলছে" অবস্থার কাজ গোনা হয় না। যে উত্তোলন অনুরোধ অপেক্ষায় আছে বা টাকা পাঠানো হয়ে গেছে, তার পরিমাণ ব্যালেন্স থেকে বাদ যায়।','Only approved tasks and bonuses are counted in your balance. Tasks that are "under review" are not counted. The amount of any withdrawal request that is pending or already sent is deducted from your balance.')],
+      [L('আমার ব্যবহৃত নম্বর বা তথ্য কি নিরাপদ?','Are my number and data safe?'),L('আপনার ইমেইল, জমা দেওয়া উত্তর ও উত্তোলনের নম্বর শুধু কাজ যাচাই ও টাকা পাঠাতে ব্যবহার হয়। বিস্তারিত নিচের প্রাইভেসি পলিসিতে আছে। কখনো কাউকে পাসওয়ার্ড বা আপনার ইমেইলে আসা কোড দেবেন না।','Your email, submitted answers and withdrawal number are used only to verify work and send money. Details are in the Privacy Policy below (available in Bengali). Never share your password or any code sent to your email with anyone.')]
+    ];
+    faq.forEach(([q,a],i)=>{const d=el('details','',v);const sm=el('summary',q,d);el('p',a,d);if(i===0)d.open=true});
+    const hb=card(L('সমাধান পেলেন না?','Did not find an answer?'));el('small',L('"সমস্যা জানান" ট্যাবে লিখুন, আপনার UID নিজে থেকেই আমাদের কাছে যাবে।','Write in the "Report a problem" tab; your UID is sent to us automatically.'),hb);el('br','',hb);
+    el('button',L('সমস্যা জানান','Report a problem'),hb).onclick=()=>{tab='সমস্যা জানান';say('');draw()};
+    const pl=el('p','',v);const pa=el('a',L('প্রাইভেসি পলিসি ও শর্তাবলি','Privacy Policy & Terms (Bengali)'),pl);pa.href='privacy.html';
   }
   if(tab==='সমস্যা জানান'){
-    const f=card('সমস্যা জানান');el('small','আপনার UID ও ইমেইল নিজে থেকেই অ্যাডমিনের কাছে যাবে, আলাদা করে লিখতে হবে না।',f);
-    if(rpMine.some(r=>r.status==='open'))el('p','আপনার একটি অভিযোগ যাচাইয়ের অপেক্ষায় আছে। সমাধান হলে নতুন অভিযোগ করতে পারবেন।',f);
+    const f=card(L('সমস্যা জানান','Report a problem'));el('small',L('আপনার UID ও ইমেইল নিজে থেকেই অ্যাডমিনের কাছে যাবে, আলাদা করে লিখতে হবে না।','Your UID and email are sent to the admin automatically; you do not need to write them.'),f);
+    if(rpMine.some(r=>r.status==='open'))el('p',L('আপনার একটি অভিযোগ যাচাইয়ের অপেক্ষায় আছে। সমাধান হলে নতুন অভিযোগ করতে পারবেন।','One of your reports is waiting for review. You can send a new one once it is resolved.'),f);
     else{
-      const sel=el('select','',f);Object.keys(CATS).forEach(k=>{const o=el('option',CATS[k],sel);o.value=k});sel.value=repCat;sel.onchange=()=>{repCat=sel.value};
-      const ta=el('textarea','',f);ta.placeholder='সমস্যাটি লিখুন (অন্তত ১০ অক্ষর)';ta.rows=5;ta.maxLength=500;
-      el('button','পাঠান',f).onclick=()=>{
+      const sel=el('select','',f);Object.keys(CATS).forEach(k=>{const o=el('option',catName(k),sel);o.value=k});sel.value=repCat;sel.onchange=()=>{repCat=sel.value};
+      const ta=el('textarea','',f);ta.placeholder=L('সমস্যাটি লিখুন (অন্তত ১০ অক্ষর)','Describe the problem (at least 10 characters)');ta.rows=5;ta.maxLength=500;
+      el('button',L('পাঠান','Send'),f).onclick=()=>{
         const msg=ta.value.trim();
-        if(msg.length<10)return say('অন্তত ১০ অক্ষরে সমস্যাটি লিখুন');
+        if(msg.length<10)return say(L('অন্তত ১০ অক্ষরে সমস্যাটি লিখুন','Describe the problem in at least 10 characters'));
         const ref=db.collection('reports').doc(),b=db.batch();
         b.set(db.collection('rlock').doc(me.uid),{uid:me.uid,rid:ref.id});
         b.set(ref,{uid:me.uid,email:me.email,cat:repCat,msg,status:'open',at:firebase.firestore.FieldValue.serverTimestamp()});
-        ta.value='';b.commit().then(()=>say('অভিযোগ পাঠানো হয়েছে')).catch(e=>{say('পাঠানো যায়নি। আগের অভিযোগ বাকি থাকলে সমাধান পর্যন্ত অপেক্ষা করুন ('+e.code+')')});
+        ta.value='';b.commit().then(()=>say(L('অভিযোগ পাঠানো হয়েছে','Report sent'))).catch(e=>{say(L('পাঠানো যায়নি। আগের অভিযোগ বাকি থাকলে সমাধান পর্যন্ত অপেক্ষা করুন (','Could not send. If an earlier report is still open, wait until it is resolved (')+e.code+')')});
       };
     }
-    rpMine.slice().sort((a,b)=>tsec(b.at)-tsec(a.at)).forEach(r=>{const c=card(CATS[r.cat]||r.cat);el('small',fdate(r.at)+' · '+(r.status==='open'?'যাচাই চলছে':'সমাধান হয়েছে'),c);el('p',r.msg,c);if(r.reply)el('p','অ্যাডমিনের উত্তর: '+r.reply,c)});
+    rpMine.slice().sort((a,b)=>tsec(b.at)-tsec(a.at)).forEach(r=>{const c=card(catName(r.cat));el('small',fdate(r.at)+' · '+(r.status==='open'?L('যাচাই চলছে','Under review'):L('সমাধান হয়েছে','Resolved')),c);el('p',r.msg,c);if(r.reply)el('p',L('অ্যাডমিনের উত্তর: ','Admin reply: ')+r.reply,c)});
   }
   if(tab==='প্রোফাইল'){
-    const c=card(me.email);el('p','অনুমোদিত কাজ: '+bn(ok.length),c);el('p','মোট আয়: ৳'+bn(total),c);el('small','আপনার UID: '+me.uid,c);el('br','',c);const sup=el('a','সহায়তা: sakiburrahman160@gmail.com',c);sup.href='mailto:sakiburrahman160@gmail.com';sup.style.color='var(--main)';
-    
+    const c=card(me.email);el('small',L('আপনার UID: ','Your UID: ')+me.uid,c);el('br','',c);const sup=el('a',L('সহায়তা: ','Support: ')+'sakiburrahman160@gmail.com',c);sup.href='mailto:sakiburrahman160@gmail.com';sup.style.color='var(--main)';
+    const sc=card(L('আয়ের সারাংশ','Earnings summary'));
+    if(!(ml&&wl))el('small',L('লোড হচ্ছে…','Loading…'),sc);
+    else{
+      const pend=mine.filter(x=>x.status==='pending'),rej=mine.filter(x=>x.status==='rejected');
+      const sumPay=a=>a.reduce((t,x)=>t+(x.pay||0),0),wsum=s=>wds.filter(w=>w.status===s).reduce((t,w)=>t+w.amount,0);
+      const bonusSum=bonusMine.reduce((t,x)=>t+(x.amount||0),0),cn=n=>L(bn(n)+'টি',bn(n)+(n===1?' task':' tasks'));
+      const row=(a,b,strong)=>{const r=el('div','',sc);r.style.cssText='display:flex;justify-content:space-between;gap:10px;padding:3px 0'+(strong?';font-weight:700;border-top:1px solid var(--line);margin-top:4px;padding-top:6px':'');el('span',a,r);el('span',b,r).style.textAlign='right'};
+      row(L('অনুমোদিত কাজ','Approved tasks'),cn(ok.length)+' · ৳'+bn(sumPay(ok)));
+      row(L('রেফারেল বোনাস','Referral bonus'),'৳'+bn(bonusSum)+' ('+L(bn(bonusMine.length)+' জন',bn(bonusMine.length)+(bonusMine.length===1?' friend':' friends'))+')');
+      row(L('মোট আয়','Total earned'),'৳'+bn(total),true);
+      row(L('আপনাকে পাঠানো হয়েছে','Sent to you'),'৳'+bn(wsum('paid')));
+      row(L('অপেক্ষমাণ উত্তোলন','Pending withdrawal'),'৳'+bn(wsum('pending')));
+      row(L('বর্তমান ব্যালেন্স','Current balance'),'৳'+bn(bal),true);
+      const nt=el('small',L('যাচাই চলছে (এখনো গোনা হয়নি): ','Under review (not counted yet): ')+cn(pend.length)+' · ৳'+bn(sumPay(pend))+L(' · বাতিল: ',' · Rejected: ')+cn(rej.length),sc);nt.style.cssText='display:block;margin-top:8px';
+    }
+    const rc=card(L('বন্ধুকে রেফার করুন','Refer a friend'));
+    const link=location.origin+location.pathname+'?ref='+me.uid;
+    el('p',L('বন্ধু আপনার লিংকে অ্যাকাউন্ট খুলে '+bn(REF_MIN_TASKS)+'টি কাজ অনুমোদন পেলে (অন্তত '+bn(REF_MIN_DAYS)+' দিন পর) যাচাই শেষে আপনি ৳'+bn(REF_BONUS)+' পাবেন। আপনারও অন্তত '+bn(REF_MIN_TASKS)+'টি কাজ অনুমোদিত থাকতে হবে। সর্বোচ্চ '+bn(REF_CAP)+' জন পর্যন্ত বোনাস।','When a friend opens an account with your link and gets '+bn(REF_MIN_TASKS)+' tasks approved (after at least '+bn(REF_MIN_DAYS)+' days), you receive ৳'+bn(REF_BONUS)+' once it is verified. You must also have at least '+bn(REF_MIN_TASKS)+' approved tasks. The bonus is paid for up to '+bn(REF_CAP)+' friends.'),rc);
+    const ln=el('div',link,rc);ln.style.cssText='font-size:.8rem;word-break:break-all;user-select:all;border:1px dashed #000;border-radius:8px;padding:6px;margin:6px 0';
+    el('button',L('লিংক কপি','Copy link'),rc).onclick=e=>copyText(link,e.target);
+    el('p',L('যুক্ত হয়েছেন: '+bn(refsMine.length)+' জন · বোনাস পেয়েছেন: '+bn(bonusMine.length)+' জনের জন্য (৳'+bn(bonusMine.reduce((t,x)=>t+(x.amount||0),0))+')','Joined: '+bn(refsMine.length)+' · Bonus received for '+bn(bonusMine.length)+' (৳'+bn(bonusMine.reduce((t,x)=>t+(x.amount||0),0))+')'),rc);
+    const wr=el('small',L('নিজের অন্য অ্যাকাউন্ট খুলে বা ভুয়া অ্যাকাউন্টে রেফার করলে বোনাস বাতিল হবে এবং অ্যাকাউন্ট স্থগিত হতে পারে।','If you refer your own other account or a fake account, the bonus will be cancelled and your account may be suspended.'),rc);wr.style.color='#c0392b';
+    if(myRef)el('p',L('✓ আপনি একজনের রেফারেলে যুক্ত হয়েছেন।','✓ You joined through someone\'s referral.'),rc);
+    const pc=card(L('পাসওয়ার্ড বদলান','Change password'));
+    const cp=el('input','',pc),np=el('input','',pc),np2=el('input','',pc);
+    [cp,np,np2].forEach(x=>{x.type='password';x.maxLength=128});cp.autocomplete='current-password';np.autocomplete=np2.autocomplete='new-password';
+    cp.placeholder=L('বর্তমান পাসওয়ার্ড','Current password');np.placeholder=L('নতুন পাসওয়ার্ড (অন্তত ৮ অক্ষর)','New password (at least 8 characters)');np2.placeholder=L('নতুন পাসওয়ার্ড আবার লিখুন','Re-enter the new password');
+    el('button',L('পাসওয়ার্ড বদলান','Change password'),pc).onclick=async e=>{
+      const b=e.target;
+      if(!cp.value)return say(L('বর্তমান পাসওয়ার্ড লিখুন','Enter your current password'));
+      if(np.value.length<8)return say(L('নতুন পাসওয়ার্ড অন্তত ৮ অক্ষরের দিন','The new password must be at least 8 characters'));
+      if(np.value!==np2.value)return say(L('নতুন পাসওয়ার্ডের দুই ঘর মিলছে না','The two new password fields do not match'));
+      if(np.value===cp.value)return say(L('নতুন পাসওয়ার্ড বর্তমানটির থেকে আলাদা হতে হবে','The new password must be different from the current one'));
+      b.disabled=true;
+      try{
+        await me.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(me.email,cp.value));
+        await me.updatePassword(np.value);
+        cp.value=np.value=np2.value='';say(L('পাসওয়ার্ড বদলানো হয়েছে','Password changed'));
+      }catch(e2){
+        const k=e2&&e2.code;
+        say(k==='auth/wrong-password'||k==='auth/invalid-credential'||k==='auth/invalid-login-credentials'?L('বর্তমান পাসওয়ার্ড ভুল','The current password is incorrect'):k==='auth/weak-password'?L('নতুন পাসওয়ার্ড দুর্বল, আরও শক্ত দিন','The new password is too weak, choose a stronger one'):k==='auth/too-many-requests'?L('অনেকবার চেষ্টা হয়েছে, কিছুক্ষণ পরে আবার চেষ্টা করুন','Too many attempts, please try again later'):k==='auth/requires-recent-login'?L('নিরাপত্তার জন্য লগআউট করে আবার লগইন করে চেষ্টা করুন','For security, log out, log in again and retry'):L('পাসওয়ার্ড বদলানো যায়নি (','Could not change the password (')+k+')');
+      }
+      b.disabled=false;
+    };
   }
-  if(tab==='প্রোফাইল')el('button','অ্যাকাউন্ট মোছার অনুরোধ',v).onclick=e=>{
+  if(tab==='প্রোফাইল')el('button',L('অ্যাকাউন্ট মোছার অনুরোধ','Request account deletion'),v).onclick=e=>{
     const b=e.target;
-    if(!b.dataset.sure){b.dataset.sure=1;b.textContent='নিশ্চিত? আবার চাপুন';say('বাকি ব্যালেন্স থাকলে আগে উত্তোলন করুন');return}
-    db.collection('del').doc(me.uid).set({email:me.email}).then(()=>say('অনুরোধ জমা হয়েছে। ৭ দিনের মধ্যে মোছা হবে।')).catch(dbFail);
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent=L('নিশ্চিত? আবার চাপুন','Sure? Tap again');say(L('বাকি ব্যালেন্স থাকলে আগে উত্তোলন করুন','If you have a balance left, withdraw it first'));return}
+    db.collection('del').doc(me.uid).set({email:me.email}).then(()=>say(L('অনুরোধ জমা হয়েছে। ৭ দিনের মধ্যে মোছা হবে।','Request submitted. Your data will be deleted within 7 days.'))).catch(dbFail);
   };
   if(tab==='অ্যাডমিন'){
+    {
+      const okL=Array.isArray(tLogs);
+      const cnt=a=>tLogs.filter(l=>l.act===a).reduce((t,l)=>{const m=/^bulk:[^:]*:(\d+)$/.exec(l.ref||'');return t+(m?Number(m[1]):1)},0);
+      const paidIds=okL?[...new Set(tLogs.filter(l=>l.act==='wd_paid').map(l=>l.ref))]:[];
+      const amtReady=okL&&paidIds.every(i=>wdAmt[i]!==undefined&&wdAmt[i]!==null);
+      const paidSum=amtReady?paidIds.reduce((t,i)=>t+(wdAmt[i]||0),0):0;
+      const LV=fn=>tLogs===null?'…':okL?fn():'—';
+      const dc0=card('আজকের হিসাব');
+      if(dashDay>=0)el('small',new Date(dashDay*864e5).toLocaleTimeString('bn-BD',{hour:'numeric',minute:'2-digit'})+' থেকে এখন পর্যন্ত (ইউজারের দৈনিক সীমার দিন)',dc0);
+      const grid=el('div','',dc0);grid.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px';
+      const tile=(label,val,sub)=>{const t=el('div','',grid);t.style.cssText='border:1.5px solid #000;border-radius:10px;padding:8px';el('b',val,t).style.cssText='display:block;font-size:1.4rem';el('small',label,t);if(sub){el('br','',t);el('small',sub,t)}};
+      tile('আজ জমা পড়েছে',tq===null?'…':tq<0?'—':bn(tq)+' টি');
+      tile('আজ অনুমোদিত',LV(()=>bn(cnt('sub_approved'))+' টি'));
+      tile('আজ বাতিল',LV(()=>bn(cnt('sub_rejected'))+' টি'));
+      tile('আজ পাঠানো টাকা',LV(()=>amtReady?'৳'+bn(paidSum):'…'),okL?bn(paidIds.length)+'টি উত্তোলন':'');
+      if(tq===-1||tLogs===-1||paidIds.some(i=>wdAmt[i]===false)){const w=el('small','কিছু তথ্য আনা যায়নি। Firestore রুলসে অ্যাডমিনের পড়ার অনুমতি আছে কিনা দেখুন।',dc0);w.style.cssText='display:block;color:#c0392b;margin-top:6px'}
+    }
     const sm=card('সারসংক্ষেপ'),due=(stats.earned||0)-(stats.paid||0);
     el('p','যাচাইয়ের অপেক্ষায় জমা: '+bn(pending.length)+' টি',sm);
     el('p','উত্তোলন অনুরোধ: '+bn(reqs.length)+' টি, মোট ৳'+bn(reqs.reduce((t,w)=>t+w.amount,0)),sm);
     el('p','মোট অনুমোদিত আয়: ৳'+bn(stats.earned||0)+' · পাঠানো হয়েছে: ৳'+bn(stats.paid||0),sm);
     el('p','এখনো দিতে হবে (দায়): ৳'+bn(due),sm).style.fontWeight='bold';
     el('button','হিসাব পুনর্গণনা',sm).onclick=async()=>{
-      try{const [a,b,pe]=await Promise.all([db.collection('subs').where('status','==','approved').get(),db.collection('wds').where('status','==','paid').get(),db.collection('subs').where('status','==','pending').get()]);
+      try{const [a,b,pe,bo]=await Promise.all([db.collection('subs').where('status','==','approved').get(),db.collection('wds').where('status','==','paid').get(),db.collection('subs').where('status','==','pending').get(),db.collection('bonus').get()]);
         const cnt={};[...a.docs,...pe.docs].forEach(d=>{const k=d.data().task;cnt[k]=(cnt[k]||0)+1});
-        const bt=db.batch();bt.set(db.collection('stats').doc('main'),{earned:a.docs.reduce((t,d)=>t+(d.data().pay||0),0),paid:b.docs.reduce((t,d)=>t+(d.data().amount||0),0)});
+        const bt=db.batch();bt.set(db.collection('stats').doc('main'),{earned:a.docs.reduce((t,d)=>t+(d.data().pay||0),0)+bo.docs.reduce((t,d)=>t+(d.data().amount||0),0),paid:b.docs.reduce((t,d)=>t+(d.data().amount||0),0)});
         tasks.forEach(k=>bt.set(db.collection('tcount').doc(k.id),{n:cnt[k.id]||0}));
         await bt.commit();say('হিসাব ও কাজের গণনা পুনর্গণনা হয়েছে')}catch(e){dbFail(e)}};
+    const uf=card('ইউজার খুঁজুন (ইমেইল বা UID)');
+    const ui=el('input','',uf);ui.placeholder='ইমেইলের শুরুর অংশ বা পুরো UID';ui.maxLength=60;ui.autocapitalize='none';
+    ui.onkeydown=e=>{if(e.key==='Enter')findUser(ui.value)};
+    el('button','খুঁজুন',uf).onclick=()=>findUser(ui.value);
+    el('button','মুছুন',uf).onclick=()=>{ui.value='';uRes=null;draw()};
+    if(uRes)uRes.forEach(u=>{const c=card(u.none?'প্রোফাইল নেই':u.email);el('small','UID: '+u.id,c);
+      if(!u.none)acct(u.id,c);else el('div','পুরোনো অ্যাকাউন্ট হতে পারে, নতুন লগইন করলে প্রোফাইল তৈরি হবে',c).style.fontSize='.9rem';
+      el('br','',c);
+      el('button','UID কপি',c).onclick=e=>copyText(u.id,e.target);
+      el('button','এর জমা খুঁজুন',c).onclick=()=>{sq=u.id.toLowerCase();scrollHits=true;draw()};
+    });
+    const nu=card('নতুন অ্যাকাউন্ট (সর্বশেষ ২০টি)');
+    if(!newUsers.length)el('small','এখনো কোনো প্রোফাইল নেই',nu);
+    newUsers.forEach(u=>{const d=ageD(u),l=el('div',u.email+' · '+(d<1?'আজ':bn(d)+' দিন আগে'),nu);l.style.cssText='font-size:.9rem;padding:2px 0;overflow-wrap:anywhere'+(d<7?';font-weight:700':'')});
+    const pc=card('পেআউট নম্বর পরিচালনা');
+    el('small','কোন নম্বর কোন অ্যাকাউন্টে নির্ধারিত, তা খুঁজুন বা ইউজারের নম্বর রিসেট করুন (সিম হারালে)।',pc);
+    const pn=el('input','',pc);pn.placeholder='নম্বর (১১ সংখ্যা)';pn.inputMode='numeric';
+    el('button','নম্বর কার?',pc).onclick=async()=>{const n=pn.value.trim();if(!valid11(n))return say('সঠিক ১১ সংখ্যার নম্বর দিন');
+      try{const d=await db.collection('numbers').doc(n).get();say(d.exists?n+' নির্ধারিত আছে এই UID-তে: '+d.data().uid:n+' কোনো অ্যাকাউন্টে নির্ধারিত নেই')}catch(e){dbFail(e)}};
+    const pu=el('input','',pc);pu.placeholder='রিসেটের জন্য ইউজারের UID';pu.maxLength=40;
+    el('button','নম্বর রিসেট',pc).onclick=async e=>{const u=pu.value.trim(),b=e.target;
+      if(!/^[A-Za-z0-9]{10,40}$/.test(u))return say('সঠিক UID দিন');
+      if(!b.dataset.sure){b.dataset.sure=1;b.textContent='নিশ্চিত? আবার চাপুন';return}
+      try{const d=await db.collection('payee').doc(u).get();if(!d.exists)return say('এই ইউজারের কোনো পেআউট নম্বর নেই');
+        const bt=db.batch();bt.delete(db.collection('payee').doc(u));bt.delete(db.collection('numbers').doc(d.data().number));await bt.commit();pu.value='';say('রিসেট হয়েছে। ইউজার পরের উত্তোলনে নতুন নম্বর দিতে পারবেন')}catch(e2){dbFail(e2)}};
+    const ex=card('উত্তোলনের তালিকা (CSV ফাইল)');
+    el('small','কাকে কত টাকা কবে পাঠানো হয়েছে। হিসাব মেলাতে বা কর ও আইনি কাজে ব্যবহার করুন।',ex);
+    const em=el('select','',ex);[['paid','শুধু পাঠানো হয়েছে এমন'],['all','সব (অপেক্ষমাণ ও বাতিলসহ)']].forEach(([k,n])=>{const o=el('option',n,em);o.value=k});
+    el('small','কোন তারিখ থেকে (ঐচ্ছিক)',ex);const ef=el('input','',ex);ef.type='date';ef.placeholder='শুরুর তারিখ';
+    el('small','কোন তারিখ পর্যন্ত (ঐচ্ছিক)',ex);const et=el('input','',ex);et.type='date';et.placeholder='শেষ তারিখ';
+    el('button','CSV নামান',ex).onclick=e=>{const b=e.target;b.disabled=true;exportWds(em.value,ef.value,et.value).catch(dbFail).finally(()=>{b.disabled=false})};
     const bf=card('ইউজার স্থগিত করুন');
     const bu=el('input','',bf);bu.placeholder='ইউজারের UID';bu.maxLength=40;
     const bw=el('input','',bf);bw.placeholder='স্থগিতের কারণ (ঐচ্ছিক)';bw.maxLength=100;
@@ -202,7 +460,7 @@ function draw(){
     dels.forEach(d=>{const c=card('মোছার অনুরোধ: '+d.email);el('small','UID: '+d.id,c);el('br','',c);
       el('button','জমার তথ্য মুছুন',c).onclick=async()=>{
         try{
-          const q=await db.collection('subs').where('uid','==',d.id).get(),rq=await db.collection('reports').where('uid','==',d.id).get(),batch=db.batch();rq.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('rlock').doc(d.id));
+          const q=await db.collection('subs').where('uid','==',d.id).get(),rq=await db.collection('reports').where('uid','==',d.id).get(),batch=db.batch();rq.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('refs').doc(d.id));batch.delete(db.collection('users').doc(d.id));batch.delete(db.collection('rlock').doc(d.id));
           q.docs.forEach(x=>batch.delete(x.ref));batch.delete(db.collection('del').doc(d.id));batch.delete(db.collection('consents').doc(d.id));batch.delete(db.collection('quota').doc(d.id));logAct(batch,'data_delete',d.id,d.id);
           await batch.commit();say('মোছা হয়েছে। এবার Firebase Authentication থেকে '+d.email+' অ্যাকাউন্টটি মুছুন।');
         }catch(e){dbFail(e)}
@@ -212,42 +470,95 @@ function draw(){
     const t=el('input','',f);t.placeholder='কাজের বিবরণ';t.maxLength=200;
     const p=el('input','',f);p.placeholder='পারিশ্রমিক (টাকা)';p.type='number';
     const mxi=el('input','',f);mxi.placeholder='সর্বোচ্চ কতজন (ফাঁকা = সীমাহীন)';mxi.type='number';
+    const cs=el('select','',f);Object.keys(TCATS).forEach(k=>{const o=el('option',TCATS[k],cs);o.value=k});cs.value=newCat;cs.onchange=()=>{newCat=cs.value};
+    el('small','শেষ তারিখ (ঐচ্ছিক, ওই দিনের শেষ পর্যন্ত খোলা থাকবে)',f);const di=el('input','',f);di.type='date';di.placeholder='কাজের শেষ তারিখ';
     el('button','যোগ করুন',f).onclick=()=>{
-      const title=t.value.trim(),pay=Number(p.value),mv=mxi.value.trim(),mx=Number(mv);
+      const title=t.value.trim(),pay=Number(p.value),mv=mxi.value.trim(),mx=Number(mv),dv=di.value;
       if(!title||!Number.isInteger(pay)||pay<1||pay>1000)return say('বিবরণ ও ১ থেকে ১০০০ টাকার পূর্ণ সংখ্যা দিন');
       if(mv&&(!Number.isInteger(mx)||mx<1||mx>10000))return say('সর্বোচ্চ সংখ্যা ১ থেকে ১০০০০-এর পূর্ণ সংখ্যা হতে হবে');
-      const ref=db.collection('tasks').doc(),b=db.batch();b.set(ref,mv?{title,pay,active:true,max:mx}:{title,pay,active:true});logAct(b,'task_add',ref.id);b.commit().then(()=>say('কাজ যোগ হয়েছে')).catch(dbFail);
+      if(dv&&eod(dv)<Date.now())return say('শেষ তারিখ আজ বা তার পরের হতে হবে');
+      const ref=db.collection('tasks').doc(),b=db.batch(),nd={title,pay,active:true,cat:newCat};if(mv)nd.max=mx;if(dv)nd.due=eod(dv);b.set(ref,nd);logAct(b,'task_add',ref.id);b.commit().then(()=>say('কাজ যোগ হয়েছে')).catch(dbFail);
     };
-    tasks.forEach(k=>{const c=card(k.title);el('small','৳'+bn(k.pay)+(k.active?' · চালু':' · বন্ধ')+' · জমা '+bn(counts[k.id]||0)+(k.max?'/'+bn(k.max):'')+' জন',c);el('br','',c);
-      el('button',k.active?'বন্ধ করুন':'চালু করুন',c).onclick=()=>{const b=db.batch();b.update(db.collection('tasks').doc(k.id),{active:!k.active});logAct(b,k.active?'task_off':'task_on',k.id);b.commit().catch(dbFail)};});
+    tasks.forEach(k=>{const c=card(k.title);el('small','৳'+bn(k.pay)+(k.active?' · চালু':' · বন্ধ')+' · জমা '+bn(counts[k.id]||0)+(k.max?'/'+bn(k.max):'')+' জন',c);
+      const exd=k.due&&Date.now()>k.due;
+      const mt2=el('div',(TCATS[k.cat]||'ক্যাটাগরি নেই')+' · '+(k.due?(exd?'⏰ মেয়াদ শেষ: ':'শেষ তারিখ: ')+dfull(k.due):'শেষ তারিখ নেই'),c);mt2.style.fontSize='.9rem';if(exd)mt2.style.cssText='font-size:.9rem;color:#c0392b;font-weight:700';
+      el('br','',c);
+      el('button',k.active?'বন্ধ করুন':'চালু করুন',c).onclick=()=>{const b=db.batch();b.update(db.collection('tasks').doc(k.id),{active:!k.active});logAct(b,k.active?'task_off':'task_on',k.id);b.commit().catch(dbFail)};
+      const ec=el('select','',c);Object.keys(TCATS).forEach(x=>{const o=el('option',TCATS[x],ec);o.value=x});ec.value=(tedit[k.id]&&tedit[k.id].cat)||k.cat||'other';ec.onchange=()=>{tedit[k.id]={cat:ec.value}};
+      const ed=el('input','',c);ed.type='date';ed.placeholder='শেষ তারিখ ('+k.id.slice(0,6)+')';if(k.due)ed.value=dstr(k.due);
+      el('button','ক্যাটাগরি ও তারিখ সংরক্ষণ',c).onclick=()=>{
+        if(ed.value&&eod(ed.value)<Date.now())return say('শেষ তারিখ আজ বা তার পরের হতে হবে');
+        const b=db.batch();b.update(db.collection('tasks').doc(k.id),{cat:ec.value,due:ed.value?eod(ed.value):firebase.firestore.FieldValue.delete()});logAct(b,'task_edit',k.id);
+        b.commit().then(()=>{delete tedit[k.id];say('সংরক্ষিত হয়েছে')}).catch(dbFail)};
+    });
+    el('h3','রেফারেল বোনাস ('+bn(refsOpen.length)+')',v);
+    if(!refsOpen.length)el('p','যাচাইয়ের মতো কোনো রেফারেল নেই।',v);
+    refsOpen.slice().sort((a,b)=>tsec(a.at)-tsec(b.at)).slice(0,10).forEach(r=>{
+      const c=card('রেফারেল · '+fdate(r.at));el('small','রেফারার UID: '+r.by,c);acct(r.by,c,'রেফারার: ');el('small','যুক্ত ইউজার UID: '+r.id,c);acct(r.id,c,'যুক্ত ইউজার: ');
+      const sg=refSig[r.id];
+      if(!sg||Date.now()-sg.t>300000){
+        el('p','যাচাই হচ্ছে…',c);
+        if(!refBusy[r.id]){refBusy[r.id]=1;refSignals(r).then(x=>{refSig[r.id]=x}).catch(dbFail).finally(()=>{delete refBusy[r.id];draw()})}
+        return;
+      }
+      const hard=[],soft=[];
+      if(sg.banned)hard.push('একজন ইউজার স্থগিত');
+      if(sg.okB<REF_MIN_TASKS)hard.push('যুক্ত ইউজারের অনুমোদিত কাজ '+bn(sg.okB)+'/'+bn(REF_MIN_TASKS));
+      if(sg.okA<REF_MIN_TASKS)hard.push('রেফারারের অনুমোদিত কাজ '+bn(sg.okA)+'/'+bn(REF_MIN_TASKS));
+      if(sg.age<REF_MIN_DAYS)hard.push('যুক্ত হওয়ার '+bn(sg.age)+' দিন হয়েছে ('+bn(REF_MIN_DAYS)+' দিন লাগবে)');
+      if(sg.given>=REF_CAP)hard.push('রেফারার সর্বোচ্চ সীমায় ('+bn(REF_CAP)+') পৌঁছেছে');
+      if(sg.sameNum>0)hard.push('দুই অ্যাকাউন্টে একই বিকাশ/নগদ নম্বর (একই ব্যক্তির সম্ভাবনা)');
+      if(sg.sameAns>0)soft.push(bn(sg.sameAns)+'টি কাজে দুই অ্যাকাউন্টের হুবহু একই উত্তর');
+      if(sg.sameDay>=3)soft.push('একই দিনে রেফারার '+bn(sg.sameDay)+' জনকে যুক্ত করেছে');
+      el('p','রেফারার: অনুমোদিত কাজ '+bn(sg.okA)+', বোনাস আগে পেয়েছে '+bn(sg.given)+' জন · যুক্ত ইউজার: অনুমোদিত কাজ '+bn(sg.okB)+', '+bn(sg.age)+' দিন আগে যুক্ত',c);
+      hard.forEach(t=>{const e=el('div','✖ '+t,c);e.style.cssText='color:#c0392b;font-weight:700'});
+      soft.forEach(t=>{const e=el('div','⚠ '+t,c);e.style.cssText='color:#c0392b'});
+      el('br','',c);
+      const done=async(extra,msg)=>{try{const b=db.batch();b.update(db.collection('refs').doc(r.id),Object.assign({done:true},extra));if(!extra.rejected){b.set(db.collection('bonus').doc(r.id),{uid:r.by,ref:r.id,amount:REF_BONUS,at:firebase.firestore.FieldValue.serverTimestamp()});b.set(db.collection('stats').doc('main'),{earned:firebase.firestore.FieldValue.increment(REF_BONUS)},{merge:true})}logAct(b,extra.rejected?'ref_rejected':'bonus_given',extra.rejected?r.id:r.id+':'+REF_BONUS,r.by);await b.commit();delete refSig[r.id];say(msg)}catch(e){dbFail(e)}};
+      const give=el('button','বোনাস দিন (৳'+bn(REF_BONUS)+')',c);give.disabled=hard.length>0;
+      give.onclick=()=>{if(soft.length&&!give.dataset.sure){give.dataset.sure=1;give.textContent='সতর্কতা আছে। নিশ্চিত? আবার চাপুন';return}done({},'বোনাস দেওয়া হয়েছে')};
+      el('button','ভুয়া, বাতিল',c).onclick=()=>done({rejected:true},'রেফারেল বাতিল করা হয়েছে');
+      el('button','আবার যাচাই',c).onclick=()=>{delete refSig[r.id];draw()};
+    });
     el('h3','অভিযোগ ('+bn(rpOpen.length)+')',v);
     if(!rpOpen.length)el('p','কোনো খোলা অভিযোগ নেই।',v);
     rpOpen.slice().sort((a,b)=>tsec(a.at)-tsec(b.at)).forEach(r=>{
-      const c=card((CATS[r.cat]||r.cat)+' · '+fdate(r.at));el('p',r.msg,c);el('small',r.email+' · UID: '+r.uid,c);el('br','',c);
+      const c=card((CATS[r.cat]||r.cat)+' · '+fdate(r.at));el('p',r.msg,c);el('small',r.email+' · UID: '+r.uid,c);acct(r.uid,c,'অ্যাকাউন্ট: ');el('br','',c);
       const rp=el('input','',c);rp.placeholder='ইউজারকে উত্তর ('+r.id.slice(0,6)+')';rp.maxLength=300;el('br','',c);
       el('button','এই UID-এর জমা খুঁজুন',c).onclick=()=>{sq=r.uid.toLowerCase();scrollHits=true;draw()};
       el('button','সমাধান হয়েছে',c).onclick=()=>{const b=db.batch();b.update(db.collection('reports').doc(r.id),{status:'resolved',reply:rp.value.trim()});b.delete(db.collection('rlock').doc(r.uid));b.commit().then(()=>say('সমাধান হিসেবে চিহ্নিত')).catch(dbFail)};
     });
     el('h3','উত্তোলন অনুরোধ',v);
     reqs.forEach(w=>{const c=card('৳'+bn(w.amount)+' · '+w.method+' '+w.number);
+      acct(w.uid,c);
+      const nb=el('div',w.number,c);nb.style.cssText='font-size:1.35rem;font-weight:700;letter-spacing:.06em;user-select:all;margin:4px 0';
+      el('button','নম্বর কপি',c).onclick=e=>copyText(w.number,e.target);
+      el('button','টাকা কপি (৳'+bn(w.amount)+')',c).onclick=e=>copyText(String(w.amount),e.target);el('br','',c);
       const info=el('small','ব্যালেন্স যাচাই হচ্ছে…',c);el('br','',c);
       const pay=el('button','টাকা পাঠিয়েছি',c);pay.disabled=true;
       const set=status=>{const b=db.batch();b.update(db.collection('wds').doc(w.id),{status});if(status==='paid')b.set(db.collection('stats').doc('main'),{paid:firebase.firestore.FieldValue.increment(w.amount)},{merge:true});b.delete(db.collection('wlock').doc(w.uid));logAct(b,'wd_'+status,w.id,w.uid);return b.commit().catch(dbFail)};
-      const calc=()=>Promise.all(['subs','wds'].map(n=>db.collection(n).where('uid','==',w.uid).get())).then(([a,b])=>({
-        earned:a.docs.map(d=>d.data()).filter(x=>x.status==='approved').reduce((t,x)=>t+(x.pay||0),0),
+      const holdLeft=()=>w.at?Math.max(0,tsec(w.at)+HOLD_H*36e5-Date.now()):0;
+      const fmtLeft=ms=>bn(Math.floor(ms/36e5))+' ঘণ্টা '+bn(Math.floor(ms%36e5/6e4))+' মিনিট';
+      const calc=()=>Promise.all(['subs','wds','bonus'].map(n=>db.collection(n).where('uid','==',w.uid).get())).then(([a,b,bo])=>({
+        earned:a.docs.map(d=>d.data()).filter(x=>x.status==='approved').reduce((t,x)=>t+(x.pay||0),0)+bo.docs.reduce((t,d)=>t+(d.data().amount||0),0),
         okN:a.docs.filter(d=>d.data().status==='approved').length,
         paidN:b.docs.filter(d=>d.data().status==='paid').length,
+        used24:b.docs.filter(d=>d.id!==w.id).map(d=>d.data()).filter(x=>x.status!=='rejected'&&x.at&&tsec(x.at)>Date.now()-864e5).reduce((t,x)=>t+x.amount,0),
         paid:b.docs.map(d=>d.data()).filter(x=>x.status==='paid').reduce((t,x)=>t+x.amount,0)}));
       const needFirst=r=>r.paidN===0&&r.okN<MIN_FIRST;
       pay.onclick=async()=>{
         if(!pay.dataset.sure){pay.dataset.sure=1;pay.textContent='নিশ্চিত? আবার চাপুন';return}
-        try{const r=await calc();if(needFirst(r))return say('প্রথম উত্তোলনের শর্ত পূরণ হয়নি, বাতিল করুন');if(w.amount>r.earned-r.paid)return say('ব্যালেন্স কম, বাতিল করুন');await set('paid')}catch(e){dbFail(e)}
+        if(holdLeft()>0)return say('যাচাইয়ের সময় শেষ হয়নি, আর '+fmtLeft(holdLeft())+' বাকি');
+        try{const r=await calc();if(r.used24+w.amount>DAILY_LIMIT)return say('২৪ ঘণ্টার সীমা পেরিয়ে যাচ্ছে, বাতিল করুন বা পরে পাঠান');if(needFirst(r))return say('প্রথম উত্তোলনের শর্ত পূরণ হয়নি, বাতিল করুন');if(w.amount>r.earned-r.paid)return say('ব্যালেন্স কম, বাতিল করুন');await set('paid')}catch(e){dbFail(e)}
       };
       el('button','বাতিল',c).onclick=()=>set('rejected');
       calc().then(r=>{
         info.textContent='মোট আয় ৳'+bn(r.earned)+', আগে পাঠানো ৳'+bn(r.paid);
+        if(r.used24+w.amount>DAILY_LIMIT){info.textContent+=' · ২৪ ঘণ্টায় মোট ৳'+bn(r.used24+w.amount)+'/৳'+bn(DAILY_LIMIT)+' (সীমা পেরিয়েছে)';info.style.color='#c0392b';return}
         if(needFirst(r)){info.textContent+=' · প্রথম উত্তোলন: অনুমোদিত কাজ '+bn(r.okN)+'/'+bn(MIN_FIRST)+' (শর্ত পূরণ হয়নি, বাতিল করুন)';info.style.color='#c0392b';return}
-        if(w.amount<=r.earned-r.paid)pay.disabled=false;else info.textContent+=' (ব্যালেন্স কম, টাকা পাঠাবেন না)';
+        if(w.amount>r.earned-r.paid){info.textContent+=' (ব্যালেন্স কম, টাকা পাঠাবেন না)';return}
+        if(holdLeft()>0){info.textContent+=' · ⏳ যাচাইয়ের সময় বাকি: '+fmtLeft(holdLeft());info.style.color='#c0392b';return}
+        pay.disabled=false;
       }).catch(dbFail);
     });
     el('h3','যাচাই করুন',v);
@@ -304,35 +615,47 @@ function draw(){
         if(exp[tid])list.slice().sort(dsort).forEach(one);
       });
     }
-    el('h3','অ্যাডমিন লগ (সর্বশেষ ২০টি)',v);
-    if(!logs.length)el('p','কোনো লগ নেই।',v);
-    logs.forEach(l=>{const c=card((actName[l.act]||l.act)+' · '+(l.at&&l.at.toDate?l.at.toDate().toLocaleString('bn-BD'):'এইমাত্র'));el('small','রেফ: '+l.ref,c)});
+    el('h3','অ্যাডমিন লগ (সর্বশেষ '+bn(50)+'টি)',v);
+    const lf=card('লগ ফিল্টার'),ls=el('select','',lf);[['all','সব'],['bonus','শুধু বোনাস'],['csv','শুধু CSV নামানো'],['paid','শুধু টাকা পাঠানো']].forEach(([k,n])=>{const o=el('option',n,ls);o.value=k});ls.value=logF;ls.onchange=()=>{logF=ls.value;draw()};
+    const LF={all:()=>true,bonus:l=>l.act==='bonus_given'||l.act==='ref_rejected',csv:l=>l.act==='csv_export',paid:l=>l.act==='wd_paid'};
+    const shown=logs.filter(LF[logF]||LF.all);
+    if(!shown.length)el('p',logs.length?'এই ফিল্টারে কোনো লগ নেই।':'কোনো লগ নেই।',v);
+    shown.forEach(l=>{const c=card((actName[l.act]||l.act)+' · '+(l.at&&l.at.toDate?l.at.toDate().toLocaleString('bn-BD'):'এইমাত্র'));
+      if(l.act==='bonus_given'){const [bid,amt]=String(l.ref).split(':');el('small','বোনাস: ৳'+bn(Number(amt)||0)+' · রেফারেল পাওয়া ইউজার UID: '+bid,c);el('br','',c);el('small','রেফারার UID: '+l.to,c)}
+      else if(l.act==='ref_rejected'){el('small','ভুয়া হিসেবে বাতিল · যুক্ত ইউজার UID: '+l.ref,c);el('br','',c);el('small','রেফারার UID: '+l.to,c)}
+      else if(l.act==='csv_export'){const [,md,fr,to2,n]=String(l.ref).split(':');el('small',(md==='paid'?'শুধু পাঠানো হয়েছে এমন':'সব')+' · '+(fr==='-'?'শুরু থেকে':fr)+' থেকে '+(to2==='-'?'এখন পর্যন্ত':to2)+' · '+bn(Number(n)||0)+'টি সারি',c)}
+      else el('small','রেফ: '+l.ref,c)});
   }
   if(chosen&&$('method'))$('method').value=chosen;
   if(scrollHits){scrollHits=false;const h=document.getElementById('hits');if(h)setTimeout(()=>h.scrollIntoView({behavior:'smooth',block:'start'}),50)}
-  keep.forEach(([p,val])=>{const x=[...document.querySelectorAll('#view input,#view textarea')].find(y=>y.placeholder===p);if(x&&val)x.value=val});
+  keep.forEach(([p,val])=>{const x=[...document.querySelectorAll('#view input,#view textarea')].find(y=>y.type!=='checkbox'&&y.placeholder===p);if(x&&val)x.value=val});
 }
 firebase.initializeApp({apiKey:"AIzaSyB1AmsSD8SBC4WETK89cDzeDg8zPaHlXNM",authDomain:"earnova-40d7a.firebaseapp.com",projectId:"earnova-40d7a",storageBucket:"earnova-40d7a.firebasestorage.app",messagingSenderId:"489837412510",appId:"1:489837412510:web:1f589e370d9171455dbb8f"});
 const auth=firebase.auth();
-const fail=e=>say('হয়নি। ইমেইল, পাসওয়ার্ড ও ইন্টারনেট দেখে আবার চেষ্টা করুন। ('+e.code+')');
+try{const pr=new URLSearchParams(location.search).get('ref');if(pr&&/^[A-Za-z0-9]{20,40}$/.test(pr))$('rc').value=pr}catch(e){}
+const fail=e=>say(L('হয়নি। ইমেইল, পাসওয়ার্ড ও ইন্টারনেট দেখে আবার চেষ্টা করুন। (','Did not work. Check your email, password and internet and try again. (')+e.code+')');
 $('in').onclick=()=>auth.signInWithEmailAndPassword($('em').value.trim(),$('pw').value).catch(fail);
 $('up').onclick=()=>{
   const pw=$('pw').value;
-  if(pw.length<8)return say('পাসওয়ার্ড অন্তত ৮ অক্ষরের দিন');
-  if(!$('ag').checked)return say('আগে শর্তাবলিতে সম্মতি দিন');
+  if(pw.length<8)return say(L('পাসওয়ার্ড অন্তত ৮ অক্ষরের দিন','Password must be at least 8 characters'));
+  if(!$('ag').checked)return say(L('আগে শর্তাবলিতে সম্মতি দিন','Please agree to the terms first'));
+  const rcode=$('rc').value.trim();
+  if(rcode&&!/^[A-Za-z0-9]{20,40}$/.test(rcode))return say(L('রেফারেল কোডটি সঠিক নয়। ফাঁকা রেখে বা সঠিক কোড দিয়ে চেষ্টা করুন','The referral code is not valid. Leave it empty or enter a correct code'));
   auth.createUserWithEmailAndPassword($('em').value.trim(),pw).then(c=>Promise.all([
     c.user.sendEmailVerification(),
-    db.collection('consents').doc(c.user.uid).set({v:'2026-12-17',at:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>{})
+    db.collection('users').doc(c.user.uid).set({email:c.user.email,el:c.user.email.toLowerCase(),at:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>{}),
+    db.collection('consents').doc(c.user.uid).set({v:'2026-12-17',at:firebase.firestore.FieldValue.serverTimestamp()}).catch(()=>{}),
+    rcode?db.collection('refs').doc(c.user.uid).set({by:rcode,at:firebase.firestore.FieldValue.serverTimestamp(),done:false}).catch(()=>{}):0
   ])).catch(fail);
 };
 $('vfok').onclick=()=>{const u=auth.currentUser;if(!u)return;
-  u.reload().then(()=>u.getIdToken(true)).then(()=>{if(u.emailVerified)location.reload();else say('এখনো যাচাই হয়নি। ইমেইলের লিংকে চাপ দিন।')}).catch(fail)};
-$('vfre').onclick=()=>{const u=auth.currentUser;if(u)u.sendEmailVerification().then(()=>say('আবার লিংক পাঠানো হয়েছে')).catch(fail)};
+  u.reload().then(()=>u.getIdToken(true)).then(()=>{if(u.emailVerified)location.reload();else say(L('এখনো যাচাই হয়নি। ইমেইলের লিংকে চাপ দিন।','Not verified yet. Tap the link in your email.'))}).catch(fail)};
+$('vfre').onclick=()=>{const u=auth.currentUser;if(u)u.sendEmailVerification().then(()=>say(L('আবার লিংক পাঠানো হয়েছে','Link sent again'))).catch(fail)};
 $('vfout').onclick=()=>auth.signOut();
 let idle;
 const bump=()=>{clearTimeout(idle);if(auth.currentUser)idle=setTimeout(()=>auth.signOut(),30*60*1000)};
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,bump,{passive:true}));
-$('fp').onclick=()=>auth.sendPasswordResetEmail($('em').value.trim()).then(()=>say('অ্যাকাউন্ট থাকলে ইমেইলে লিংক যাবে')).catch(fail);
+$('fp').onclick=()=>auth.sendPasswordResetEmail($('em').value.trim()).then(()=>say(L('অ্যাকাউন্ট থাকলে ইমেইলে লিংক যাবে','If the account exists, a link will be sent to your email'))).catch(fail);
 $('out').onclick=()=>{try{if(me)localStorage.removeItem('earnova_wd_'+me.uid)}catch(e){}auth.signOut()};
 const db=firebase.firestore();
 const normAns=a=>String(a).toLowerCase().replace(/[\s]+/g,' ').replace(/[।.!?,;:'"“”‘’]+$/g,'').trim();
@@ -355,11 +678,16 @@ async function bulk(tid,list,st,reason){
 }
 const rows=q=>q.docs.map(d=>({id:d.id,...d.data()})).filter(x=>typeof x.title==='string');
 auth.onAuthStateChanged(u=>{
-  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];dels=[];pending=[];logs=[];counts={};stats={earned:0,paid:0};bans=[];isBanned=false;tl=ml=wl=false;tab='কাজ';openTask=null;sq='';exp={};confirmK='';seen={};seenFor='';fresh=new Set();rpMine=[];rpOpen=[];
+  stops.forEach(f=>f());stops=[];me=u;admin=false;tasks=[];mine=[];wds=[];reqs=[];dels=[];pending=[];logs=[];counts={};stats={earned:0,paid:0};bans=[];isBanned=false;tl=ml=wl=false;tab='কাজ';openTask=null;sq='';exp={};confirmK='';seen={};seenFor='';fresh=new Set();rpMine=[];rpOpen=[];bonusMine=[];refsMine=[];myRef=null;refsOpen=[];refSig={};myPayee=null;pl=false;uinfo={};uload={};newUsers=[];uRes=null;dashStops.forEach(f=>f());dashStops=[];dashDay=-1;tq=null;tLogs=null;wdAmt={};tedit={};fCat='';fSort='new';fFree=false;fHide=false;logF='all';
   $('auth').hidden=!!u;$('vf').hidden=!(u&&!u.emailVerified);$('app').hidden=!(u&&u.emailVerified);say('');$('pw').value='';
   bump();
   if(!u||!u.emailVerified)return;
   draw();
+  db.collection('users').doc(u.uid).get().then(d=>{if(!d.exists)return db.collection('users').doc(u.uid).set({email:u.email,el:u.email.toLowerCase(),at:firebase.firestore.FieldValue.serverTimestamp()})}).catch(()=>{});
+  stops.push(db.collection('payee').doc(u.uid).onSnapshot(d=>{myPayee=d.exists?d.data():null;pl=true;draw()},dbFail));
+  stops.push(db.collection('bonus').where('uid','==',u.uid).onSnapshot(q=>{bonusMine=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
+  stops.push(db.collection('refs').where('by','==',u.uid).onSnapshot(q=>{refsMine=q.docs.map(d=>d.data());draw()},dbFail));
+  stops.push(db.collection('refs').doc(u.uid).onSnapshot(d=>{myRef=d.exists?d.data():null;draw()},dbFail));
   stops.push(db.collection('reports').where('uid','==',u.uid).onSnapshot(q=>{rpMine=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
   stops.push(db.collection('wds').where('uid','==',u.uid).onSnapshot(q=>{wds=q.docs.map(d=>d.data());wl=true;draw()},dbFail));
   stops.push(db.collection('tasks').onSnapshot(q=>{tasks=rows(q);tl=true;draw()},dbFail));
@@ -367,17 +695,22 @@ auth.onAuthStateChanged(u=>{
   stops.push(db.collection('banned').doc(u.uid).onSnapshot(d=>{isBanned=d.exists;draw()},dbFail));
   stops.push(db.collection('tcount').onSnapshot(q=>{counts={};q.docs.forEach(d=>counts[d.id]=d.data().n);draw()},dbFail));
   db.collection('admins').doc(u.uid).get().then(d=>{
-    if(!d.exists||me!==u)return;admin=true;
+    if(!d.exists||me!==u)return;admin=true;watchToday();
     stops.push(db.collection('subs').where('status','==','pending').onSnapshot(q=>{pending=rows(q);draw()},dbFail));
     stops.push(db.collection('wds').where('status','==','pending').onSnapshot(q=>{reqs=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
+    stops.push(db.collection('users').orderBy('at','desc').limit(20).onSnapshot(q=>{newUsers=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
+    stops.push(db.collection('refs').where('done','==',false).onSnapshot(q=>{refsOpen=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     stops.push(db.collection('reports').where('status','==','open').onSnapshot(q=>{rpOpen=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     stops.push(db.collection('del').onSnapshot(q=>{dels=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     stops.push(db.collection('banned').onSnapshot(q=>{bans=q.docs.map(d=>({id:d.id,...d.data()}));draw()},dbFail));
     stops.push(db.collection('stats').doc('main').onSnapshot(d=>{stats=d.exists?d.data():{earned:0,paid:0};draw()},dbFail));
-    stops.push(db.collection('logs').orderBy('at','desc').limit(20).onSnapshot(q=>{logs=q.docs.map(d=>d.data());draw()},dbFail));
+    stops.push(db.collection('logs').orderBy('at','desc').limit(50).onSnapshot(q=>{logs=q.docs.map(d=>d.data());draw()},dbFail));
     draw();
   }).catch(dbFail);
 });
+$('lg').onclick=()=>{lang=lang==='en'?'bn':'en';try{localStorage.setItem('earnova_lang',lang)}catch(e){}applyStatic();say('');if(me&&!$('app').hidden)draw()};
+applyStatic();
+setInterval(()=>{if(admin)watchToday()},60000);
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 </body>
